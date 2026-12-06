@@ -389,8 +389,8 @@ export function linkWhatsApp(numero, texto) {
  */
 export function textoQueroIsto(nomeEspaco = null) {
   return nomeEspaco
-    ? `Olá Fábio. Vi a demonstração do Menos Faltas feita para ${nomeEspaco} e quero isto no meu salão.`
-    : 'Olá Fábio. Vi a demonstração do Menos Faltas e quero isto no meu salão.';
+    ? `Olá Fábio. Vi a demonstração do Menos Faltas feita para ${nomeEspaco} e quero isto no meu estúdio.`
+    : 'Olá Fábio. Vi a demonstração do Menos Faltas e quero isto no meu estúdio.';
 }
 
 // A regra em três tamanhos.

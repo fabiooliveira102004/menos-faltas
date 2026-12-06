@@ -230,7 +230,7 @@ function desenharMenu() {
     menu.append(
       h('hr', { class: 'menu__separador' }),
       item('Experimente com o seu número', 'telemovel', { onclick: () => { fechar(); abrirExperimente(ctx); } }),
-      item('Quero isto no meu salão', 'mensagem', {
+      item('Quero isto no meu estúdio', 'mensagem', {
         href: linkQueroIsto(ctx.demoPersonalizada ? ctx.loja.doc.espaco.nome : null), target: '_blank', rel: 'noopener noreferrer', onclick: fechar,
       }),
       item('Já falei com o Fábio, configurar agora', 'seta', { href: enderecoComecar(ctx.codigoDemo), target: '_top' }),

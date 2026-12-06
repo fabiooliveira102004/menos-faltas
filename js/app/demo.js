@@ -70,11 +70,11 @@ export function abrirExperimente(ctx) {
 export function cartaoDemo(ctx) {
   const nome = ctx.demoPersonalizada ? ctx.loja.doc.espaco.nome : null;
   return h('section', { class: 'cartao cartao-demo pilha pilha--apertada', 'aria-label': 'Demonstração' },
-    h('p', { class: 'cartao-demo__titulo' }, 'Gostava de ter isto no seu salão?'),
+    h('p', { class: 'cartao-demo__titulo' }, 'Gostava de ter isto no seu estúdio?'),
     h('p', { class: 'texto-secundario' }, '30 dias. 49 € só no fim, e só se as suas faltas em euros descerem.'),
     h('div', { class: 'botoes' },
       botao(ctx.numeroExperimente ? 'Trocar o número' : 'Experimente com o seu número', { classe: 'botao--secundario', iconeNome: 'telemovel', onclick: () => abrirExperimente(ctx) }),
-      botaoWhatsApp('Quero isto no meu salão', linkQueroIsto(nome), { classe: 'botao--primario' })),
+      botaoWhatsApp('Quero isto no meu estúdio', linkQueroIsto(nome), { classe: 'botao--primario' })),
     FABIO_WHATSAPP ? null : h('p', { class: 'texto-legenda' }, 'O WhatsApp abre para escolher o contacto do Fábio.'),
     h('a', { class: 'botao botao--fantasma botao--largo', href: enderecoComecar(ctx.codigoDemo), target: '_top' }, 'Já falei com o Fábio, configurar agora', icone('seta')));
 }
