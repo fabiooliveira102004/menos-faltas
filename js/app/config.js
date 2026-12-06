@@ -17,4 +17,4 @@ export const FABIO_WHATSAPP = '351966448678';
 export const ENDERECO_PUBLICO = 'https://fabiooliveira102004.github.io/menos-faltas/';
 
 /** Versão da app, mostrada nas Definições. Mudar também VERSAO em app/sw.js quando se publica. */
-export const VERSAO_APP = '2';
+export const VERSAO_APP = '3';

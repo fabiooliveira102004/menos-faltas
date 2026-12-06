@@ -4,7 +4,7 @@
 // Os ficheiros saem da cache e atualizam-se por trás. Para obrigar a uma cache nova
 // (por exemplo depois de tirar ficheiros), mude VERSAO, e as caches antigas apagam-se sozinhas.
 
-const VERSAO = 'menos-faltas-app-v2';
+const VERSAO = 'menos-faltas-app-v3';
 const PREFIXO = 'menos-faltas-app-';
 
 // Tudo o que a app precisa para abrir sem rede. Caminhos relativos a esta pasta.
