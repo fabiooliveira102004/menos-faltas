@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- Autor: Fábio Daniel Araújo Oliveira. A app da dona do Menos Faltas, uma PWA de página única. Também serve a demonstração (?demo e ?d=codigo). -->
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fafaf7">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Menos faltas no seu estúdio. A regra, os lembretes e o sinal por MB WAY, enviados por si pelo WhatsApp, com um toque.">
+  <meta name="referrer" content="no-referrer">
+  <!-- Segunda linha de defesa no GitHub Pages, que não manda cabeçalhos de segurança. Os estilos em linha
+       são os atributos style que a app usa para valores como a largura das barras. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Menos Faltas">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <!-- Pré-visualização no WhatsApp do link da demonstração. npm run site troca a imagem pelo endereço completo e junta o og:url. -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_PT">
+  <meta property="og:site_name" content="Menos Faltas">
+  <meta property="og:title" content="Demonstração do Menos Faltas">
+  <meta property="og:description" content="Experimente com clientes inventadas. Lembrete na véspera e sinal por MB WAY, enviados por si pelo WhatsApp, com um toque.">
+  <meta property="og:url" content="https://fabiooliveira102004.github.io/menos-faltas/app/">
+  <meta property="og:image" content="https://fabiooliveira102004.github.io/menos-faltas/montra/partilha.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="O símbolo do Menos Faltas e a frase Menos faltas no seu estúdio">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>Menos Faltas</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="../icones/simbolo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../icones/icone-180.png">
+  <link rel="stylesheet" href="../estilos/tokens.css">
+  <link rel="stylesheet" href="../estilos/base.css">
+  <link rel="stylesheet" href="../estilos/componentes.css">
+  <link rel="stylesheet" href="../estilos/movimento.css">
+  <link rel="stylesheet" href="app.css">
+  <link rel="modulepreload" href="../js/nucleo/index.js">
+  <script type="module" src="../js/app/app.js"></script>
+</head>
+<body>
+  <a class="saltar-conteudo" href="#conteudo">Saltar para o conteúdo</a>
+  <div class="app" id="app">
+    <noscript>
+      <div class="ecra">
+        <p>O Menos Faltas precisa do JavaScript ligado no navegador.</p>
+      </div>
+    </noscript>
+  </div>
+  <div id="zona-toast" aria-live="polite" aria-atomic="true"></div>
+  <div id="anuncios" class="so-leitor" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

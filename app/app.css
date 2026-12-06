@@ -1,0 +1,529 @@
+/*
+  Autor Fábio Daniel Araújo Oliveira.
+  Estilos próprios da app da dona, por cima do sistema de desenho. Só peças que os
+  componentes base não têm (sugestões de clientes, linhas extra do cartão, configuração,
+  cartão da demonstração, textos para copiar). Usa sempre os tokens.
+*/
+
+/* ---------- Casca ---------- */
+
+#zona-toast {
+  position: relative;
+  z-index: var(--z-toast);
+}
+
+/* Durante a configuração não há barra de baixo, por isso sobra menos espaço em baixo. */
+.ecra:has(> .config) {
+  padding-bottom: calc(var(--esp-9) + var(--seguro-baixo));
+}
+
+.marca__nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 15rem;
+}
+
+.cabecalho__titulo:focus {
+  outline: none;
+}
+
+.cabecalho--compacto .cabecalho__espaco {
+  width: var(--toque-min);
+  flex-shrink: 0;
+}
+
+.menu__separador {
+  margin: var(--esp-1) var(--esp-2);
+  border: 0;
+  border-top: 1px solid var(--cor-linha);
+}
+
+.menu__nota {
+  max-width: 15rem;
+  padding: var(--esp-1) var(--esp-3) var(--esp-2);
+  color: var(--cor-tinta-3);
+  font-size: var(--texto-pequeno);
+}
+
+/* ---------- Cartão de marcação ---------- */
+
+.cartao-marcacao__quando {
+  margin-bottom: 2px;
+  color: var(--cor-tinta-3);
+  font-size: var(--texto-pequeno);
+  font-weight: var(--peso-forte);
+}
+
+.cartao-marcacao__linha {
+  margin-top: var(--esp-2);
+  color: var(--cor-tinta-2);
+  font-size: var(--texto-menor);
+  font-variant-numeric: tabular-nums;
+  --tamanho-icone: 16px;
+}
+
+.cartao-marcacao__linha .icone {
+  vertical-align: -3px;
+}
+
+.cartao-marcacao__prazo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1);
+  margin-top: 2px;
+}
+
+/* O visto que se desenha no canto do cartão depois de um toque. */
+.cartao-marcacao__visto {
+  position: absolute;
+  top: var(--esp-3);
+  right: var(--esp-3);
+  width: 28px;
+  height: 28px;
+  color: var(--cor-verde-tinta);
+  pointer-events: none;
+}
+
+.cartao-marcacao__visto .visto-desenho {
+  width: 100%;
+  height: 100%;
+}
+
+/* Os botões de fecho (Veio, Faltou, Desmarcou) comportam-se como os outros botões do cartão. */
+.fecho {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+  width: 100%;
+}
+
+.fecho > .botao {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+
+.cartao-marcacao__acoes > .fecho {
+  flex: 1 1 100%;
+}
+
+/* ---------- Hoje ---------- */
+
+.topo-hoje {
+  padding: var(--esp-2) 0 var(--esp-1);
+}
+
+.botoes--hoje {
+  margin-top: var(--esp-2);
+}
+
+.vazio__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--esp-2);
+  margin-top: var(--esp-2);
+}
+
+/* ---------- Amanhã ---------- */
+
+.resumo-amanha {
+  font-size: var(--texto-corpo);
+  color: var(--cor-tinta-2);
+  --tamanho-icone: 18px;
+}
+
+.resumo-amanha strong {
+  color: var(--cor-tinta);
+}
+
+.resumo-amanha .icone {
+  vertical-align: -3px;
+}
+
+.dobravel > summary .seccao-titulo__conta {
+  margin-left: var(--esp-1);
+}
+
+.proximos {
+  padding-bottom: var(--esp-4);
+}
+
+.proximos-vazio {
+  padding-bottom: var(--esp-4);
+}
+
+/* ---------- Nova marcação ---------- */
+
+.sugestoes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--cor-linha);
+  border-radius: var(--raio-2);
+  background: var(--cor-superficie);
+  box-shadow: var(--sombra-2);
+  overflow: hidden;
+}
+
+.sugestao {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  width: 100%;
+  min-height: var(--toque);
+  padding: var(--esp-2) var(--esp-4);
+  color: var(--cor-tinta);
+  text-align: left;
+}
+
+.sugestoes li + li .sugestao {
+  border-top: 1px solid var(--cor-linha);
+}
+
+.sugestao:hover,
+.sugestao:focus-visible {
+  background: var(--cor-superficie-2);
+}
+
+.sugestao__texto {
+  display: flex;
+  flex-direction: column;
+  font-weight: var(--peso-medio);
+}
+
+.sugestao__texto small {
+  color: var(--cor-tinta-3);
+  font-size: var(--texto-pequeno);
+  font-weight: var(--peso-normal);
+}
+
+.info-cliente {
+  font-size: var(--texto-menor);
+}
+
+.mensagem-previa__variavel--em-falta {
+  outline: 1.5px dashed var(--cor-controlo);
+  outline-offset: -1px;
+}
+
+.aviso-falta {
+  color: var(--cor-tinta);
+  font-weight: var(--peso-medio);
+}
+
+/* ---------- Ficha ---------- */
+
+.ficha-cliente {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+}
+
+.ficha-cliente__nome {
+  font-size: var(--titulo-3);
+  font-weight: var(--peso-negrito);
+  letter-spacing: var(--espacamento-titulo);
+  line-height: var(--entrelinha-titulo);
+}
+
+.ficha-servico {
+  font-size: var(--texto-destaque);
+  font-weight: var(--peso-forte);
+}
+
+.info {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  color: var(--cor-tinta-2);
+  font-size: var(--texto-menor);
+}
+
+.info .icone {
+  flex-shrink: 0;
+  color: var(--cor-tinta-3);
+}
+
+.ficha-fim {
+  margin-top: var(--esp-6);
+  padding-top: var(--esp-4);
+  border-top: 1px solid var(--cor-linha);
+}
+
+.botao.texto-erro {
+  color: var(--cor-perigo);
+}
+
+/* ---------- Regra e mensagens ---------- */
+
+.texto-copiar__titulo {
+  font-size: var(--texto-corpo);
+  font-weight: var(--peso-forte);
+  letter-spacing: 0;
+}
+
+.texto-copiar__texto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--raio-2);
+  background: var(--cor-superficie-2);
+  font-size: var(--texto-menor);
+  line-height: 1.5;
+  user-select: text;
+}
+
+.botoes--esquerda > .botao {
+  flex: 0 1 auto;
+}
+
+.passo-a-passo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin: 0;
+  padding-left: var(--esp-6);
+  line-height: 1.45;
+}
+
+.passo-a-passo li::marker {
+  color: var(--cor-verde-tinta);
+  font-weight: var(--peso-negrito);
+}
+
+ol.passo-a-passo.cartao {
+  padding-left: calc(var(--esp-4) + var(--esp-5));
+}
+
+code {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--cor-superficie-2);
+  font-family: inherit;
+  font-weight: var(--peso-forte);
+}
+
+/* ---------- Definições ---------- */
+
+.lista__vazia {
+  padding: var(--esp-4);
+}
+
+.versao {
+  margin-top: var(--esp-6);
+  text-align: center;
+}
+
+.importar {
+  display: contents;
+}
+
+/* ---------- Configuração ---------- */
+
+.config {
+  padding-top: var(--esp-4);
+}
+
+.config__titulo {
+  margin-top: var(--esp-2);
+  font-size: var(--titulo-2);
+  font-weight: var(--peso-negrito);
+  letter-spacing: var(--espacamento-titulo);
+  line-height: var(--entrelinha-titulo);
+}
+
+.config__titulo:focus {
+  outline: none;
+}
+
+.config__importar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1) var(--esp-2);
+  margin-top: var(--esp-4);
+}
+
+.config__codigo {
+  padding-bottom: var(--esp-4);
+}
+
+.config__resumo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  margin: 0;
+  padding-left: var(--esp-5);
+}
+
+.passos__navegacao > span:empty {
+  flex: 1;
+}
+
+/* ---------- Demonstração ---------- */
+
+.cartao-demo {
+  margin-top: var(--esp-6);
+  border: 1.5px dashed var(--cor-controlo);
+  box-shadow: none;
+}
+
+.cartao-demo__titulo {
+  font-size: var(--texto-destaque);
+  font-weight: var(--peso-negrito);
+  letter-spacing: -0.01em;
+}
+
+.botoes > .importar > .botao {
+  flex: 1 1 0;
+  min-width: max-content;
+}
+
+/* Grupo de escolhas numa linha a deslizar. A legenda fica fora da caixa que rola. */
+.grupo-escolhas {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.grupo-escolhas > legend {
+  margin-bottom: var(--esp-2);
+  padding: 0;
+}
+
+/* A linha de escolhas que desliza encaixa a primeira escolha na borda do ecrã, por cima da
+   margem. Com scroll-padding o encaixe respeita a margem. */
+.escolhas--rolar {
+  scroll-padding-inline: var(--margem-ecra);
+}
+
+/* O reset de ol[role="list"] em base.css tira o recuo à linha do tempo. Repõe-se aqui. */
+.linha-tempo[role="list"] {
+  padding-left: var(--esp-6);
+}
+
+/* Nos subecrãs nenhum separador está ativo, por isso o traço verde esconde-se. */
+.barra-baixo:not(:has([aria-current])) .barra-baixo__indicador {
+  opacity: 0;
+}
+
+/* ---------- Correções de leitura ---------- */
+
+/* O destaque das variáveis não abre espaço antes da pontuação ("Sofia." e não "Sofia ."). */
+.mensagem-previa__variavel {
+  padding: 0;
+  box-shadow: 0 0 0 2px var(--cor-superficie-2);
+}
+
+/* Números, valores e descrições que nunca se partem ao meio no fim da linha. */
+.mensagem-previa__variavel--inteira,
+.sem-partir {
+  white-space: nowrap;
+}
+
+/* O nome do espaço alinha pelo título do ecrã. A barra estica para os lados por causa do
+   botão do menu, e o símbolo ficava 8 px para fora da margem. */
+.cabecalho:not(.cabecalho--compacto) .marca {
+  margin-left: var(--esp-2);
+}
+
+/* Um botão sozinho no cartão (Desmarcou de quem já confirmou) fica à esquerda, do tamanho dele. */
+.cartao-marcacao__acoes > .botao:only-child {
+  flex: 0 0 auto;
+}
+
+/* Ficha. A linha separa a secção de cima do Como correu, e não o título dos botões. */
+.ficha-como-correu {
+  margin-top: var(--esp-2);
+  padding-top: var(--esp-4);
+  border-top: 1px solid var(--cor-linha);
+}
+
+.ficha-como-correu > .seccao-titulo {
+  margin-top: 0;
+}
+
+/* A linha do tempo acaba no último ponto. Cada passo desenha o traço até ao seguinte. */
+.linha-tempo::before {
+  display: none;
+}
+
+.linha-tempo__passo:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 18px;
+  bottom: calc(var(--esp-4) * -1 - 5px);
+  left: calc(var(--esp-6) * -1 + 6px);
+  width: 1.5px;
+  background: var(--cor-linha-forte);
+}
+
+/* Cartão da demonstração. Os botões ficam um por linha e o texto pode partir, para não sair
+   do cartão tracejado num telemóvel de 360 px. */
+.cartao-demo .botoes {
+  flex-direction: column;
+}
+
+.cartao-demo > .botao--largo {
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
+}
+
+.cartao-demo .botoes > .botao {
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
+}
+
+/* Configuração. O resumo final usa o traço curto da montra, e não as bolas do navegador. */
+.config__resumo {
+  list-style: none;
+  padding-left: 0;
+}
+
+.config__resumo li {
+  position: relative;
+  padding-left: var(--esp-5);
+}
+
+.config__resumo li::before {
+  content: "";
+  position: absolute;
+  top: 0.7em;
+  left: 0;
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--cor-verde);
+}
+
+.config__sem-faltas {
+  padding: var(--esp-3) var(--esp-4);
+  border: 1.5px dashed var(--cor-controlo);
+  border-radius: var(--raio-2);
+  text-align: center;
+}
+
+/* Números nos primeiros dias da regra. Sem verde, porque ainda não há nada para comparar. */
+.comparacao--cedo .comparacao__barra--depois .comparacao__enchimento {
+  background: var(--cor-tinta-3);
+}
+
+.comparacao--cedo .comparacao__barra--depois .comparacao__numero {
+  color: inherit;
+}
+
+/* Prazo do sinal curto, na Nova marcação. O título em letra grande, como a decisão. */
+.aviso--prazo-curto .aviso__titulo {
+  font-size: var(--texto-destaque);
+  font-weight: var(--peso-negrito);
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}

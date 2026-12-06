@@ -1,0 +1,63 @@
+<!-- Autor Fábio Daniel Araújo Oliveira. Ícones do Menos Faltas desenhados à mão, 24 por 24, traço de 1,75 com pontas redondas. Usar com <svg class="icone"><use href="../icones/icones.svg#i-nome"/></svg>. Os ficheiros em soltos/ geram-se a partir desta lista. -->
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- Hoje, um sol -->
+  <symbol id="i-hoje" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.75v2M12 19.25v2M2.75 12h2M19.25 12h2M5.46 5.46l1.41 1.41M17.13 17.13l1.41 1.41M5.46 18.54l1.41-1.41M17.13 6.87l1.41-1.41"/></g></symbol>
+  <!-- Amanhã, uma lua, porque se trata à noite -->
+  <symbol id="i-amanha" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></g></symbol>
+  <!-- Sinais, uma moeda com o euro -->
+  <symbol id="i-sinais" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.25"/><path d="M15.6 8.9a4.1 4.1 0 1 0 0 6.2M7.6 10.75h5.4M7.6 13.25h5.4"/></g></symbol>
+  <!-- Números, barras que descem até à linha -->
+  <symbol id="i-numeros" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 20.5h17"/><rect x="5" y="4" width="3.5" height="13" rx="1.25"/><rect x="10.25" y="8.5" width="3.5" height="8.5" rx="1.25"/><rect x="15.5" y="12.5" width="3.5" height="4.5" rx="1.25"/></g></symbol>
+  <!-- Mais -->
+  <symbol id="i-mais" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></g></symbol>
+  <!-- Mensagem, um balão de conversa -->
+  <symbol id="i-mensagem" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.5h11a3 3 0 0 1 3 3v7.5a3 3 0 0 1-3 3h-6.25L7 21v-3H6.5a3 3 0 0 1-3-3V7.5a3 3 0 0 1 3-3z"/><path d="M8 9.5h8M8 13h5"/></g></symbol>
+  <!-- Visto -->
+  <symbol id="i-visto" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></g></symbol>
+  <!-- Relógio -->
+  <symbol id="i-relogio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.25"/><path d="M12 7.25V12l3.25 2"/></g></symbol>
+  <!-- Calendário -->
+  <symbol id="i-calendario" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.75"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/></g></symbol>
+  <!-- Cliente -->
+  <symbol id="i-cliente" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.75"/><path d="M4.75 20a7.25 7.25 0 0 1 14.5 0"/></g></symbol>
+  <!-- Falta, um x num círculo -->
+  <symbol id="i-falta" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.25"/><path d="M9 9l6 6M15 9l-6 6"/></g></symbol>
+  <!-- Copiar -->
+  <symbol id="i-copiar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/></g></symbol>
+  <!-- Editar, um lápis -->
+  <symbol id="i-editar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l.9-4.1L15.6 5.2a2 2 0 0 1 2.83 0l.37.37a2 2 0 0 1 0 2.83L8.1 19.1z"/><path d="M13.75 7l3.25 3.25"/></g></symbol>
+  <!-- Apagar, um caixote -->
+  <symbol id="i-apagar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9.5 7V5.25A1.25 1.25 0 0 1 10.75 4h2.5a1.25 1.25 0 0 1 1.25 1.25V7M6 7l.85 11.6A2 2 0 0 0 8.84 20.5h6.32a2 2 0 0 0 2-1.9L18 7M10 11v5.5M14 11v5.5"/></g></symbol>
+  <!-- Definições, dois controlos deslizantes -->
+  <symbol id="i-definicoes" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5h8.5M18.5 7.5H20M4 16.5h1.5M11.5 16.5H20"/><circle cx="15.5" cy="7.5" r="2.5"/><circle cx="8.5" cy="16.5" r="2.5"/></g></symbol>
+  <!-- Exportar, seta a sair do tabuleiro -->
+  <symbol id="i-exportar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M7.75 8.25L12 4l4.25 4.25M4.5 13.5v4a2.5 2.5 0 0 0 2.5 2.5h10a2.5 2.5 0 0 0 2.5-2.5v-4"/></g></symbol>
+  <!-- Importar, seta a entrar no tabuleiro -->
+  <symbol id="i-importar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.75 10.75L12 15l4.25-4.25M4.5 13.5v4a2.5 2.5 0 0 0 2.5 2.5h10a2.5 2.5 0 0 0 2.5-2.5v-4"/></g></symbol>
+  <!-- Seta para a frente -->
+  <symbol id="i-seta" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></g></symbol>
+  <!-- Voltar -->
+  <symbol id="i-voltar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></g></symbol>
+  <!-- Abrir para baixo -->
+  <symbol id="i-abrir" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></g></symbol>
+  <!-- Fechar -->
+  <symbol id="i-fechar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></g></symbol>
+  <!-- Telemóvel -->
+  <symbol id="i-telemovel" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="6.25" y="2.75" width="11.5" height="18.5" rx="2.75"/><path d="M10.5 18h3"/></g></symbol>
+  <!-- Escudo, privacidade -->
+  <symbol id="i-escudo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.25 2.9v5.6c0 4.5-3.1 8.2-7.25 9.5-4.15-1.3-7.25-5-7.25-9.5V5.9z"/><path d="M9 12.25l2.1 2.1L15.25 10"/></g></symbol>
+  <!-- Menu, três pontos -->
+  <symbol id="i-menu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle fill="currentColor" cx="5.5" cy="12" r="1.1"/><circle fill="currentColor" cx="12" cy="12" r="1.1"/><circle fill="currentColor" cx="18.5" cy="12" r="1.1"/></g></symbol>
+  <!-- Procurar -->
+  <symbol id="i-procurar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.75" cy="10.75" r="6.5"/><path d="M15.5 15.5L20 20"/></g></symbol>
+  <!-- Desfazer -->
+  <symbol id="i-desfazer" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14.5L4.5 10 9 5.5"/><path d="M4.5 10h10a5 5 0 0 1 0 10H11"/></g></symbol>
+  <!-- Aviso, um ponto de exclamação num círculo -->
+  <symbol id="i-aviso" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.25"/><path d="M12 7.5v5.25M12 16.25v.01"/></g></symbol>
+  <!-- Regra e mensagens, uma folha escrita -->
+  <symbol id="i-regra" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h6.75L18.5 8.25V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5z"/><path d="M13.5 3.75V8.5h4.75M8.75 12.5h6.5M8.75 16h4.25"/></g></symbol>
+  <!-- Repor o texto original -->
+  <symbol id="i-repor" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v4.25h4.25"/></g></symbol>
+  <!-- Libertar a hora, um cadeado aberto -->
+  <symbol id="i-libertar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4.75" y="10.5" width="14.5" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.75"/></g></symbol>
+</svg>

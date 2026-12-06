@@ -1,0 +1,5 @@
+<!-- Autor Fábio Daniel Araújo Oliveira. Símbolo do Menos Faltas, proposta C, a hora guardada. Um quadrado de canto redondo, a tinta, que é a hora na agenda, e no canto que falta um ponto verde, que é a cliente que vem. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+  <path class="simbolo__traco" pathLength="1" stroke="#141614" d="M33 12H23A11 11 0 0 0 12 23v18a11 11 0 0 0 11 11h18a11 11 0 0 0 11-11V31"/>
+  <circle class="simbolo__fecho" cx="48.8" cy="15.2" r="6" fill="#12b76a" stroke="none"/>
+</svg>

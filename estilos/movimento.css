@@ -1,0 +1,375 @@
+/*
+  Autor Fábio Daniel Araújo Oliveira.
+  Movimento do Menos Faltas. Ecrãs a deslizar, folha com mola, números a entrar,
+  vistos que se desenham, listas em escada, barras a crescer, toasts e a abertura
+  com o símbolo a formar-se. Só transform e opacity, mais o traço dos SVG a
+  desenhar-se. Tudo fica desligado com prefers-reduced-motion, porque as durações
+  vêm dos tokens e lá passam a 1 ms.
+  As animações de entrada usam fill-mode backwards, para não prenderem o transform
+  depois de acabarem (o :active dos botões e cartões continua a funcionar).
+*/
+
+/* =========================================================
+   Ecrãs a deslizar
+   Com View Transitions (trocarEcra em movimento.js) ou, sem elas,
+   com as classes ecra--entra-frente e ecra--entra-tras.
+   ========================================================= */
+.ecra-atual {
+  view-transition-name: ecra;
+}
+
+.barra-baixo {
+  view-transition-name: barra-baixo;
+}
+
+::view-transition-group(ecra) {
+  animation-duration: var(--dur-ecra);
+  animation-timing-function: var(--curva-saida);
+}
+
+::view-transition-old(ecra) {
+  animation: ecra-sai-esquerda var(--dur-saida) var(--curva-entrada) both;
+}
+
+::view-transition-new(ecra) {
+  animation: ecra-entra-direita var(--dur-ecra) var(--curva-saida) both;
+}
+
+html[data-direcao="tras"]::view-transition-old(ecra) {
+  animation-name: ecra-sai-direita;
+}
+
+html[data-direcao="tras"]::view-transition-new(ecra) {
+  animation-name: ecra-entra-esquerda;
+}
+
+/* Entre separadores da barra, só um cruzamento curto, sem deslizar. */
+html[data-direcao="lado"]::view-transition-old(ecra) {
+  animation: desvanecer-sai var(--dur-rapida) var(--curva-padrao) both;
+}
+
+html[data-direcao="lado"]::view-transition-new(ecra) {
+  animation: ecra-sobe var(--dur-ecra) var(--curva-saida) both;
+}
+
+.ecra--entra-frente { animation: ecra-entra-direita var(--dur-ecra) var(--curva-saida) backwards; }
+.ecra--entra-tras { animation: ecra-entra-esquerda var(--dur-ecra) var(--curva-saida) backwards; }
+.ecra--entra-lado { animation: ecra-sobe var(--dur-ecra) var(--curva-saida) backwards; }
+
+@keyframes ecra-entra-direita {
+  from { opacity: 0; transform: translateX(40px); }
+}
+
+@keyframes ecra-entra-esquerda {
+  from { opacity: 0; transform: translateX(-40px); }
+}
+
+@keyframes ecra-sai-esquerda {
+  to { opacity: 0; transform: translateX(-24px); }
+}
+
+@keyframes ecra-sai-direita {
+  to { opacity: 0; transform: translateX(24px); }
+}
+
+@keyframes ecra-sobe {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes desvanecer-sai {
+  to { opacity: 0; }
+}
+
+/* =========================================================
+   Folha que sobe, com mola
+   ========================================================= */
+dialog.folha[open] {
+  animation: folha-sobe var(--dur-mola) var(--curva-mola) backwards;
+}
+
+dialog.folha[open]::backdrop {
+  animation: veu-aparece var(--dur-lenta) var(--curva-saida) backwards;
+}
+
+dialog.folha.a-fechar {
+  animation: folha-desce var(--dur-saida) var(--curva-entrada) forwards;
+}
+
+dialog.folha.a-fechar::backdrop {
+  animation: veu-desaparece var(--dur-saida) var(--curva-entrada) forwards;
+}
+
+/* Depois de arrastar sem fechar, a folha volta ao sítio com a mola. */
+dialog.folha.a-voltar {
+  transition: transform var(--dur-mola) var(--curva-mola);
+}
+
+@keyframes folha-sobe {
+  from { transform: translateY(100%); }
+}
+
+@keyframes folha-desce {
+  from { transform: translateY(var(--arrasto, 0px)); }
+  to { transform: translateY(100%); }
+}
+
+@keyframes veu-aparece {
+  from { opacity: 0; }
+}
+
+@keyframes veu-desaparece {
+  to { opacity: 0; }
+}
+
+/* =========================================================
+   Números
+   O valor conta com contarNumeros() em movimento.js.
+   Aqui o bloco só entra de baixo, com uma subida curta.
+   ========================================================= */
+.numero-grande__valor,
+.frase-resultado {
+  animation: numero-entra var(--dur-lenta) var(--curva-saida) backwards;
+}
+
+[data-contar] {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes numero-entra {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+/* =========================================================
+   Visto que se desenha
+   <svg class="visto-desenho" viewBox="0 0 24 24"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+   Com círculo, junte a classe visto-desenho--circulo e um <circle pathLength="1"> antes do path.
+   ========================================================= */
+.visto-desenho {
+  width: var(--tamanho-icone, 24px);
+  height: var(--tamanho-icone, 24px);
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.visto-desenho path,
+.visto-desenho circle {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: desenhar var(--dur-visto) var(--curva-saida) forwards;
+}
+
+.visto-desenho--circulo circle {
+  animation-duration: calc(var(--dur-visto) * 1.2);
+}
+
+.visto-desenho--circulo path {
+  animation-delay: calc(var(--dur-visto) * 0.55);
+}
+
+/* O visto grande da confirmação, por exemplo Recebi o sinal. */
+.visto-desenho--grande {
+  --tamanho-icone: 56px;
+  stroke-width: 1.5;
+  color: var(--cor-verde-tinta);
+}
+
+@keyframes desenhar {
+  to { stroke-dashoffset: 0; }
+}
+
+/* =========================================================
+   Lista em escada
+   Cada filho entra um pouco depois do anterior. --i vem de escada()
+   em movimento.js. Sem JS, os primeiros 12 já têm --i pelo nth-child.
+   O atraso pára no 12.º, para a lista nunca demorar mais de meio segundo.
+   ========================================================= */
+.lista-escada > * {
+  animation: escada-entra var(--dur-lenta) var(--curva-saida) backwards;
+  animation-delay: calc(min(var(--i, 0), 12) * var(--passo-escada));
+}
+
+.lista-escada > :nth-child(2) { --i: 1; }
+.lista-escada > :nth-child(3) { --i: 2; }
+.lista-escada > :nth-child(4) { --i: 3; }
+.lista-escada > :nth-child(5) { --i: 4; }
+.lista-escada > :nth-child(6) { --i: 5; }
+.lista-escada > :nth-child(7) { --i: 6; }
+.lista-escada > :nth-child(8) { --i: 7; }
+.lista-escada > :nth-child(9) { --i: 8; }
+.lista-escada > :nth-child(10) { --i: 9; }
+.lista-escada > :nth-child(11) { --i: 10; }
+.lista-escada > :nth-child(n + 12) { --i: 11; }
+
+@keyframes escada-entra {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+/* Um item que sai da lista (por exemplo, marcação fechada). */
+.a-sair {
+  animation: item-sai var(--dur-saida) var(--curva-entrada) forwards;
+  pointer-events: none;
+}
+
+@keyframes item-sai {
+  to { opacity: 0; transform: translateX(-16px) scale(0.98); }
+}
+
+/* =========================================================
+   Barras de comparação e de progresso a crescer
+   ========================================================= */
+.comparacao__enchimento {
+  animation: crescer-x var(--dur-barras) var(--curva-saida) backwards;
+  animation-delay: calc(var(--dur-barras) * 0.15);
+}
+
+.comparacao__barra--depois .comparacao__enchimento {
+  animation-delay: calc(var(--dur-barras) * 0.4);
+}
+
+@keyframes crescer-x {
+  from { transform: scaleX(0); }
+}
+
+/* =========================================================
+   Pequenas respostas
+   ========================================================= */
+
+/* Etiqueta que acabou de mudar de estado. */
+.etiqueta.a-mudar {
+  animation: saltar var(--dur-mola) var(--curva-mola);
+}
+
+/* Toast a entrar e a sair. O centrar usa translate, o movimento usa transform. */
+.toast {
+  animation: toast-entra var(--dur-mola) var(--curva-mola) backwards;
+}
+
+.toast.a-sair {
+  animation: toast-sai var(--dur-saida) var(--curva-entrada) forwards;
+}
+
+/* Menu do cabeçalho a abrir, a partir do canto de cima. */
+.menu:popover-open {
+  transform-origin: top right;
+  animation: menu-abre var(--dur-media) var(--curva-saida) backwards;
+}
+
+@keyframes menu-abre {
+  from { opacity: 0; transform: scale(0.94) translateY(-4px); }
+}
+
+/* Aviso que aparece. */
+.aviso.a-entrar {
+  animation: ecra-sobe var(--dur-lenta) var(--curva-saida) backwards;
+}
+
+@keyframes saltar {
+  from { transform: scale(0.85); opacity: 0.4; }
+}
+
+@keyframes toast-entra {
+  from { transform: translateY(24px); opacity: 0; }
+}
+
+@keyframes toast-sai {
+  to { transform: translateY(16px); opacity: 0; }
+}
+
+/* =========================================================
+   Abertura com o símbolo a formar-se
+   O traço de tinta desenha-se, o fecho verde chega a seguir, o símbolo
+   respira e a cortina sai. Os tempos são frações de --dur-abertura,
+   por isso tudo cai para zero com menos movimento.
+   A cortina some sozinha mesmo sem JS (fill-mode forwards e visibility).
+   ========================================================= */
+.abertura {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-abertura);
+  display: grid;
+  place-items: center;
+  background: var(--cor-fundo);
+  pointer-events: none;
+  animation: abertura-sai calc(var(--dur-abertura) * 0.22) var(--curva-entrada) forwards;
+  animation-delay: calc(var(--dur-abertura) * 0.78);
+}
+
+.abertura .simbolo {
+  --tamanho-simbolo: 88px;
+  animation: simbolo-respira calc(var(--dur-abertura) * 0.35) var(--curva-saida) backwards;
+  animation-delay: calc(var(--dur-abertura) * 0.5);
+}
+
+.abertura .simbolo__traco,
+.simbolo--formar .simbolo__traco {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: desenhar calc(var(--dur-abertura) * 0.42) var(--curva-saida) forwards;
+  animation-delay: calc(var(--dur-abertura) * 0.04);
+}
+
+.abertura path.simbolo__fecho,
+.simbolo--formar path.simbolo__fecho {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: desenhar calc(var(--dur-abertura) * 0.26) var(--curva-saida) forwards;
+  animation-delay: calc(var(--dur-abertura) * 0.34);
+}
+
+/* Fecho redondo (proposta C), entra com a mola em vez de se desenhar. */
+.abertura circle.simbolo__fecho,
+.simbolo--formar circle.simbolo__fecho {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ponto-chega var(--dur-mola) var(--curva-mola) backwards;
+  animation-delay: calc(var(--dur-abertura) * 0.38);
+}
+
+.abertura__nome {
+  position: absolute;
+  bottom: calc(var(--esp-10) + var(--seguro-baixo));
+  font-size: var(--texto-menor);
+  font-weight: var(--peso-forte);
+  color: var(--cor-tinta-2);
+  animation: ecra-sobe calc(var(--dur-abertura) * 0.3) var(--curva-saida) backwards;
+  animation-delay: calc(var(--dur-abertura) * 0.3);
+}
+
+@keyframes simbolo-respira {
+  50% { transform: scale(1.06); }
+}
+
+@keyframes ponto-chega {
+  from { transform: scale(0); opacity: 0; }
+}
+
+@keyframes abertura-sai {
+  to { opacity: 0; transform: scale(1.02); visibility: hidden; }
+}
+
+/* =========================================================
+   Menos movimento. Sem deslizes, sem molas, sem cortinas.
+   ========================================================= */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  .abertura {
+    display: none;
+  }
+
+  .visto-desenho path,
+  .visto-desenho circle,
+  .abertura .simbolo__traco,
+  .simbolo--formar .simbolo__traco,
+  .simbolo--formar path.simbolo__fecho {
+    stroke-dashoffset: 0;
+  }
+}

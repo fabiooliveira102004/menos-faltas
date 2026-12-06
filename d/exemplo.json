@@ -1,0 +1,10 @@
+{
+  "nome": "Unhas da Sé",
+  "cidade": "Guimarães",
+  "servicos": [
+    { "nome": "Verniz gel", "precoCent": 2200, "duracaoMin": 60 },
+    { "nome": "Manutenção de gel", "precoCent": 3200, "duracaoMin": 90 },
+    { "nome": "Extensão de gel", "precoCent": 4500, "duracaoMin": 120 },
+    { "nome": "Pedicure com verniz gel", "precoCent": 2800, "duracaoMin": 75 }
+  ]
+}

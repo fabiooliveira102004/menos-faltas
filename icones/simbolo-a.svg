@@ -1,0 +1,5 @@
+<!-- Autor Fábio Daniel Araújo Oliveira. Símbolo do Menos Faltas, proposta A, a perna que vira visto. Um m de traço único, a tinta, cuja última perna se dobra num visto verde. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+  <path class="simbolo__traco" pathLength="1" stroke="#141614" d="M10 44V27a6.5 6.5 0 0 1 13 0v17V27a6.5 6.5 0 0 1 13 0v10"/>
+  <path class="simbolo__fecho" pathLength="1" stroke="#12b76a" d="M36 37l6 7 13-19"/>
+</svg>

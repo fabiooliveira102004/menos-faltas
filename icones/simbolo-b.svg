@@ -1,0 +1,5 @@
+<!-- Autor Fábio Daniel Araújo Oliveira. Símbolo do Menos Faltas, proposta B, o anel que fecha. Um anel a tinta com uma falta, e a peça verde que a vem fechar. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+  <path class="simbolo__traco" pathLength="1" stroke="#141614" d="M51.35 37.06A20 20 0 1 1 33.87 12.09"/>
+  <path class="simbolo__fecho" pathLength="1" stroke="#12b76a" d="M43.18 15.42A20 20 0 0 1 51.41 27.16"/>
+</svg>

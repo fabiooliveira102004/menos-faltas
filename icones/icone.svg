@@ -1,0 +1,8 @@
+<!-- Autor Fábio Daniel Araújo Oliveira. Ícone de instalação do Menos Faltas (maskable). Fundo quase branco até às bordas e o símbolo dentro da zona segura, um círculo com 80 % do lado. Serve para qualquer tamanho. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#fafaf7"/>
+  <g transform="translate(256 256) scale(5.4) translate(-32.5 -32.25)" fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke="#141614" d="M10 44V27a6.5 6.5 0 0 1 13 0v17V27a6.5 6.5 0 0 1 13 0v10"/>
+    <path stroke="#12b76a" d="M36 37l6 7 13-19"/>
+  </g>
+</svg>

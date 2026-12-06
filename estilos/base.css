@@ -1,0 +1,280 @@
+/*
+  Autor Fábio Daniel Araújo Oliveira.
+  Base do Menos Faltas. Reset, tipografia, foco visível, seleção de texto,
+  utilitários de esquema (pilha, linha, ecrã) e o corte de movimento para
+  quem pede menos movimento. Carrega-se depois de tokens.css.
+*/
+
+/* ---------- Reset ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
+  hanging-punctuation: first last;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--cor-fundo);
+  color: var(--cor-tinta);
+  font-family: var(--letra);
+  font-size: var(--texto-corpo);
+  line-height: var(--entrelinha-corpo);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior-y: none;
+}
+
+img,
+picture,
+svg,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+input,
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+  text-decoration-color: var(--cor-linha-forte);
+  transition: text-decoration-color var(--dur-rapida) var(--curva-padrao);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+ul[role="list"],
+ol[role="list"] {
+  list-style: none;
+  padding: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* ---------- Tipografia ---------- */
+h1,
+h2,
+h3,
+h4 {
+  font-weight: var(--peso-negrito);
+  line-height: var(--entrelinha-titulo);
+  letter-spacing: var(--espacamento-titulo);
+  text-wrap: balance;
+}
+
+h1 { font-size: var(--titulo-2); }
+h2 { font-size: var(--texto-destaque); }
+h3 { font-size: var(--texto-corpo); }
+h4 { font-size: var(--texto-menor); }
+
+p,
+li,
+dd {
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+}
+
+p {
+  max-width: 65ch;
+}
+
+small {
+  font-size: var(--texto-pequeno);
+}
+
+strong,
+b {
+  font-weight: var(--peso-forte);
+}
+
+/* Números sempre com algarismos da mesma largura, para não dançarem ao contar. */
+.numeros,
+time,
+data,
+input[type="number"],
+input[type="tel"],
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+.texto-secundario { color: var(--cor-tinta-2); }
+.texto-legenda { color: var(--cor-tinta-3); font-size: var(--texto-pequeno); }
+.texto-bom { color: var(--cor-verde-tinta); }
+.texto-erro { color: var(--cor-perigo); }
+
+/* ---------- Superfícies do browser, também desenhadas ---------- */
+::selection {
+  background: var(--cor-verde);
+  color: var(--cor-sobre-verde);
+}
+
+input,
+textarea {
+  caret-color: var(--cor-verde-tinta);
+}
+
+::placeholder {
+  color: var(--cor-tinta-3);
+  opacity: 1;
+}
+
+html {
+  scrollbar-width: thin;
+  scrollbar-color: var(--cor-linha-forte) transparent;
+}
+
+/* ---------- Foco visível ----------
+   Anel verde-tinta com folga, só quando se navega por teclado. */
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--cor-foco);
+  outline-offset: 3px;
+  border-radius: var(--raio-1);
+}
+
+/* ---------- Acessibilidade ---------- */
+.so-leitor {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.saltar-conteudo {
+  position: absolute;
+  left: var(--esp-4);
+  top: var(--esp-2);
+  z-index: var(--z-abertura);
+  padding: var(--esp-3) var(--esp-4);
+  background: var(--cor-superficie);
+  border-radius: var(--raio-2);
+  box-shadow: var(--sombra-2);
+  transform: translateY(-200%);
+}
+
+.saltar-conteudo:focus-visible {
+  transform: none;
+}
+
+/* ---------- Esquema ---------- */
+
+/* A app, centrada e nunca mais larga do que um telemóvel grande. */
+.app {
+  position: relative;
+  max-width: var(--largura-app);
+  min-height: 100dvh;
+  margin-inline: auto;
+  background: var(--cor-fundo);
+}
+
+/* Um ecrã da app. Deixa espaço em baixo para a barra e um respiro. */
+.ecra {
+  padding: var(--esp-2) var(--margem-ecra) calc(var(--altura-barra) + var(--seguro-baixo) + var(--esp-6));
+}
+
+/* Pilha vertical com espaço constante. Mude o espaço com --espaco. */
+.pilha {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco, var(--esp-4));
+}
+
+.pilha--apertada { --espaco: var(--esp-2); }
+.pilha--larga { --espaco: var(--esp-7); }
+
+/* Linha horizontal, alinhada ao centro, que parte quando não cabe. */
+.linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco, var(--esp-2));
+}
+
+.linha--entre { justify-content: space-between; }
+.linha--fim { justify-content: flex-end; }
+
+/* Título de secção dentro de um ecrã, com mais espaço por cima do que por baixo. */
+.seccao-titulo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  margin-top: var(--esp-6);
+  margin-bottom: var(--esp-1);
+  font-size: var(--texto-menor);
+  font-weight: var(--peso-forte);
+  letter-spacing: 0;
+  color: var(--cor-tinta-2);
+}
+
+.seccao-titulo:first-child {
+  margin-top: 0;
+}
+
+.seccao-titulo__conta {
+  font-weight: var(--peso-medio);
+  color: var(--cor-tinta-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Menos movimento ----------
+   Rede de segurança para qualquer animação que não use os tokens. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+  }
+}

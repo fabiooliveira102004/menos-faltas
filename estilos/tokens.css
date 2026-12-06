@@ -1,0 +1,156 @@
+/*
+  Autor Fábio Daniel Araújo Oliveira.
+  Tokens do sistema de desenho do Menos Faltas. Cores, espaços, raios, sombras,
+  tipografia, alturas de toque e movimento. Tudo o resto usa estas variáveis,
+  por isso uma cor ou uma duração muda-se só aqui.
+*/
+
+:root {
+  color-scheme: light;
+
+  /* ---------- Cor ----------
+     Fundo quase branco, texto quase preto e um só verde vivo.
+     O verde (#12b76a) enche o que se toca e leva sempre texto escuro por cima.
+     Para texto verde (números bons) usa-se o verde-tinta, que passa 4,5 para 1
+     sobre o fundo. Não há pastéis nem degradês. */
+  --cor-fundo: #fafaf7;
+  --cor-superficie: #ffffff;        /* cartões, folhas, barra de baixo */
+  --cor-superficie-2: #f2f1ec;      /* segunda camada neutra, campos de leitura, avisos */
+  --cor-superficie-3: #e8e7e1;      /* premido, trilho das barras */
+  --cor-linha: #e3e2db;             /* filetes */
+  --cor-linha-forte: #c6c5bd;       /* bordas de campos em repouso */
+  --cor-controlo: #858781;          /* bordas de controlos, 3,5 para 1 sobre o fundo */
+
+  --cor-tinta: #141614;             /* texto principal, quase preto */
+  --cor-tinta-2: #474a46;           /* texto secundário */
+  --cor-tinta-3: #6b6e69;           /* legendas, 4,9 para 1 sobre o fundo */
+  --cor-tinta-inversa: #ffffff;
+
+  --cor-verde: #12b76a;             /* o verde vivo, só no que se toca e nos números bons */
+  --cor-verde-premido: #0e9f5b;
+  --cor-verde-tinta: #067647;       /* verde para texto e anéis de foco, 5,4 para 1 */
+  --cor-sobre-verde: #0d1a12;       /* texto por cima do verde, 6,9 para 1 */
+
+  --cor-perigo: #b42318;            /* só texto de erro e ações que apagam, nunca fundo */
+
+  --cor-foco: var(--cor-verde-tinta);
+  --cor-veu: rgb(20 22 20 / 0.32);  /* véu por trás das folhas */
+
+  /* ---------- Espaço (base de 4 px) ---------- */
+  --esp-1: 0.25rem;   /*  4 */
+  --esp-2: 0.5rem;    /*  8 */
+  --esp-3: 0.75rem;   /* 12 */
+  --esp-4: 1rem;      /* 16 */
+  --esp-5: 1.25rem;   /* 20 */
+  --esp-6: 1.5rem;    /* 24 */
+  --esp-7: 2rem;      /* 32 */
+  --esp-8: 2.5rem;    /* 40 */
+  --esp-9: 3.5rem;    /* 56 */
+  --esp-10: 4.5rem;   /* 72 */
+
+  --margem-ecra: var(--esp-4);      /* margem lateral dos ecrãs */
+  --largura-app: 30rem;             /* 480 px, a app nunca fica mais larga */
+
+  /* ---------- Toque ---------- */
+  --toque-min: 44px;                /* nenhum alvo de toque fica abaixo disto */
+  --toque: 48px;                    /* altura normal de botões e campos */
+  --toque-grande: 56px;             /* alvos grandes, separadores */
+  --altura-barra: 64px;             /* barra de baixo, sem a margem segura */
+  --altura-faixa: 44px;             /* faixa de demonstração, cabe em duas linhas a 360 px */
+  --seguro-baixo: env(safe-area-inset-bottom, 0px);
+  --seguro-cima: env(safe-area-inset-top, 0px);
+
+  /* ---------- Raios ---------- */
+  --raio-1: 8px;      /* etiquetas, barras */
+  --raio-2: 12px;     /* campos, botões */
+  --raio-3: 16px;     /* cartões */
+  --raio-4: 24px;     /* folha que sobe */
+  --raio-total: 999px;
+
+  /* ---------- Sombras discretas, sempre com desvio e desfoque ---------- */
+  --sombra-1: 0 1px 2px rgb(20 22 20 / 0.05), 0 1px 1px rgb(20 22 20 / 0.03);
+  --sombra-2: 0 6px 16px -6px rgb(20 22 20 / 0.12), 0 2px 4px -2px rgb(20 22 20 / 0.06);
+  --sombra-3: 0 18px 40px -12px rgb(20 22 20 / 0.24), 0 4px 12px -4px rgb(20 22 20 / 0.08);
+  --sombra-cima: 0 -8px 24px -12px rgb(20 22 20 / 0.18);
+
+  /* ---------- Tipografia ----------
+     Letra do sistema, sem fontes de terceiros. Escala fixa em rem, razão perto de 1,2.
+     O corpo tem 17 px, como no iPhone, porque se lê à noite e entre clientes. */
+  --letra: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --texto-mini: 0.75rem;       /* 12, notas legais */
+  --texto-pequeno: 0.8125rem;  /* 13, etiquetas, legendas */
+  --texto-menor: 0.9375rem;    /* 15, texto secundário */
+  --texto-corpo: 1.0625rem;    /* 17, corpo e campos */
+  --texto-destaque: 1.25rem;   /* 20, títulos de cartão, decisão da regra */
+  --titulo-3: 1.5rem;          /* 24 */
+  --titulo-2: 1.875rem;        /* 30, título do ecrã */
+  --titulo-1: 2.5rem;          /* 40 */
+  --numero-grande: 3.5rem;     /* 56, o número que conta */
+
+  --peso-normal: 400;
+  --peso-medio: 500;
+  --peso-forte: 600;
+  --peso-negrito: 700;
+
+  --entrelinha-corpo: 1.45;
+  --entrelinha-titulo: 1.15;
+  --entrelinha-numero: 1;
+  --espacamento-titulo: -0.02em;
+
+  /* ---------- Camadas ---------- */
+  --z-barra: 20;
+  --z-faixa: 40;
+  --z-folha: 50;
+  --z-toast: 60;
+  --z-abertura: 100;
+
+  /* ---------- Movimento ----------
+     Durações curtas no uso diário. Saídas mais rápidas do que entradas.
+     A mola das folhas passa 4 % do destino e assenta. */
+  --dur-instante: 100ms;   /* resposta ao toque */
+  --dur-rapida: 160ms;     /* mudanças de estado pequenas */
+  --dur-media: 240ms;      /* etiquetas, interruptores, separadores */
+  --dur-lenta: 380ms;      /* aparecer e desaparecer de blocos */
+  --dur-ecra: 320ms;       /* ecrãs a deslizar */
+  --dur-mola: 560ms;       /* folha que sobe, com mola */
+  --dur-saida: 200ms;      /* fechar folhas, toasts */
+  --dur-visto: 420ms;      /* visto a desenhar-se */
+  --dur-contar: 900ms;     /* números a contar */
+  --dur-barras: 700ms;     /* barras de comparação a crescer */
+  --passo-escada: 45ms;    /* atraso entre itens de uma lista em escada */
+  --dur-abertura: 1400ms;  /* abertura com o símbolo */
+  --dur-toast: 5000ms;     /* tempo para Desfazer */
+
+  --curva-saida: cubic-bezier(0.16, 1, 0.3, 1);     /* chegada confiante, desacelera */
+  --curva-padrao: cubic-bezier(0.2, 0, 0, 1);       /* mudanças de estado */
+  --curva-entrada: cubic-bezier(0.55, 0, 0.75, 0);  /* sair de cena, acelera */
+  --curva-mola: cubic-bezier(0.34, 1.3, 0.64, 1);   /* substituta da mola em browsers antigos */
+}
+
+/* Mola a sério, onde o browser conhece linear(). Amortecida, pico de 1,041. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --curva-mola: linear(0, 0.05, 0.166, 0.312, 0.464, 0.606, 0.729, 0.83, 0.907, 0.963,
+      1.001, 1.025, 1.037, 1.041, 1.04, 1.036, 1.03, 1.024, 1.018, 1.013, 1.008, 1.005, 1.002, 1);
+  }
+}
+
+/* Quem pede menos movimento no sistema não vê movimento nenhum.
+   As durações ficam quase a zero, para os eventos de fim de animação continuarem a disparar. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instante: 1ms;
+    --dur-rapida: 1ms;
+    --dur-media: 1ms;
+    --dur-lenta: 1ms;
+    --dur-ecra: 1ms;
+    --dur-mola: 1ms;
+    --dur-saida: 1ms;
+    --dur-visto: 1ms;
+    --dur-contar: 1ms;
+    --dur-barras: 1ms;
+    --passo-escada: 0ms;
+    --dur-abertura: 1ms;
+  }
+}
