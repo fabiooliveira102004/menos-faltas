@@ -139,6 +139,12 @@ dialog.folha.a-voltar {
   from { opacity: 0; transform: translateY(8px); }
 }
 
+/* O mesmo ecrã a redesenhar-se depois de um toque (desenharRota com entrada false). Os números
+   e as barras ficam onde estavam e só o valor conta, sem voltar a entrar. */
+.sem-entrada :is(.numero-grande__valor, .frase-resultado, .comparacao__enchimento) {
+  animation: none;
+}
+
 /* =========================================================
    Visto que se desenha
    <svg class="visto-desenho" viewBox="0 0 24 24"><path pathLength="1" d="M5 12.5l4.5 4.5L19 7.5"/></svg>

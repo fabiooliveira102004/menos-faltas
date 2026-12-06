@@ -611,6 +611,11 @@ dialog.folha {
   overflow: visible;
 }
 
+/* Na demonstração a folha pára por baixo da faixa, para "inventadas" nunca ficar tapado. */
+.com-faixa dialog.folha {
+  max-height: calc(100dvh - var(--topo-fixo) - var(--esp-2));
+}
+
 dialog.folha[open] {
   display: flex;
   flex-direction: column;

@@ -344,7 +344,9 @@ function prepararFolha(folha) {
  */
 export async function trocarEcra(atualizar, { direcao = 'frente', rolarParaCima = true } = {}) {
   const raiz = document.documentElement;
-  const subir = () => { if (rolarParaCima) window.scrollTo({ top: 0 }); };
+  // Instantâneo de propósito. O html tem scroll-behavior smooth e uma subida suave deixava
+  // a fotografia do ecrã velho ainda rolada, e o ecrã novo entrava a meio e descia.
+  const subir = () => { if (rolarParaCima) window.scrollTo({ top: 0, behavior: 'instant' }); };
 
   if (prefereMenosMovimento() || typeof document.startViewTransition !== 'function') {
     await atualizar();
@@ -361,6 +363,9 @@ export async function trocarEcra(atualizar, { direcao = 'frente', rolarParaCima 
   }
 
   raiz.dataset.direcao = direcao;
+  // Nos separadores sobe-se antes de fotografar o ecrã velho. Com a lista rolada a meio, a
+  // fotografia passava por cima da faixa do topo e o ecrã novo entrava torto, a descer.
+  if (direcao === 'lado') subir();
   const transicao = document.startViewTransition(async () => {
     await atualizar();
     subir();

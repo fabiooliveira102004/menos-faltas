@@ -276,7 +276,12 @@ function atualizarCasca() {
    Ecrãs e navegação
    --------------------------------------------------------- */
 
-function desenharRota(rota) {
+/**
+ * Desenha um ecrã. Com { entrada: false } é o mesmo ecrã a redesenhar-se depois de um toque.
+ * Aí a lista não volta a entrar em escada e os números contam a partir do valor que já
+ * mostravam (antes), em vez de piscarem e recomeçarem do zero.
+ */
+function desenharRota(rota, { entrada = true, antes = null } = {}) {
   if (rota.nome !== 'sinais') ctx.recebidosAgora = null;
   if (SEPARADORES.includes(rota.nome)) ctx.voltarPara = hashDaRota(rota);
   rotaAtual = rota;
@@ -286,6 +291,11 @@ function desenharRota(rota) {
   principal.append(...[ecra.desenhar(ctx, rota.param)].flat());
   document.title = `${ecra.titulo}, Menos Faltas`;
   atualizarCasca();
+  principal.classList.toggle('sem-entrada', !entrada);
+  if (!entrada) {
+    principal.querySelectorAll('.lista-escada').forEach((el) => el.classList.remove('lista-escada'));
+    if (antes) principal.querySelectorAll('[data-contar]').forEach((el, i) => { if (antes[i] != null) el.dataset.de = antes[i]; });
+  }
   contarNumeros(principal);
   // O destaque de um toque que abriu o WhatsApp fica para quando a dona voltar.
   const d = ctx.destaque;
@@ -339,7 +349,8 @@ function desenharAgora({ dados = false, aoVoltar = false } = {}) {
     const idCartao = ativo?.closest?.('[data-id]')?.dataset.id;
     const focoDentro = principal.contains(ativo);
     const campos = sujo ? lerCampos() : null;
-    desenharRota(rotaAtual ?? lerRota(location.hash));
+    const antes = [...principal.querySelectorAll('[data-contar]')].map((el) => el.dataset.contar);
+    desenharRota(rotaAtual ?? lerRota(location.hash), { entrada: false, antes });
     if (campos) reporCampos(campos);
     if (pedido.aoVoltar && ctx.destaque?.aoVoltar) ctx.destaque = null;
     window.scrollTo({ top: y });
