@@ -1,0 +1,2446 @@
+/*
+  Autor Fábio Daniel Araújo Oliveira.
+  O mundo Quadro de partidas, por cima do sistema de desenho. A letra Archivo (livre, licença
+  OFL, guardada em ../fontes, nunca pedida a fora) estreita nas horas, nos números e nos
+  estados, o quadro escuro com palhetas no topo do Hoje, o dia em colunas como um horário
+  (hora, quem, estado) e a faixa da semana. Tudo o que é deste mundo vive aqui, para se poder
+  trocar sem mexer nos componentes base.
+*/
+
+@font-face {
+  font-family: "Archivo Quadro";
+  src: url("../fontes/archivo-latin-wdth-normal.woff2") format("woff2-variations"),
+       url("../fontes/archivo-latin-wdth-normal.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --letra-quadro: "Archivo Quadro", "Arial Narrow", var(--letra);
+
+  /* O chão fica um pouco mais quente para o quadro escuro não saltar demais. */
+  --cor-fundo: #f5f5f0;
+
+  /* O quadro. Tinta quase preta, palhetas um pouco mais claras, com a metade de cima mais clara
+     ainda e um traço escuro no meio, como as palhetas de verdade. */
+  --cor-quadro: #141414;
+  --cor-palheta: #242424;
+  --cor-palheta-cima: #2c2c2c;
+  --cor-palheta-junta: #0a0a0a;
+  --cor-quadro-tinta: #ffffff;
+  --cor-quadro-tinta-2: #bab9b1;   /* 9,3 para 1 sobre o quadro */
+  --cor-quadro-tinta-3: #e7e6df;
+  --cor-quadro-linha: #2f2f2f;
+  --cor-quadro-borda: #6b6a63;     /* borda dos botões secundários dentro do quadro, 3,4 para 1 */
+
+  /* Faltou. Fundo vermelho com texto branco, 4,8 para 1. Só nas etiquetas de estado. */
+  --cor-faltou: #d92d20;
+
+  /* Estados neutros do horário. */
+  --cor-estado-neutro: #e7e6df;
+  --cor-estado-neutro-tinta: #4a4943;  /* 7,8 para 1 */
+  --cor-passou: #6f6e66;               /* horas e nomes que já passaram, 4,7 para 1 */
+
+  --largura-hora: 4.25rem;             /* coluna das horas, cabe 15h30 a 26 px */
+
+  /* O movimento do quadro do Hoje. A volta das palhetas é o momento principal. O resto entra
+     depois dela, curto, e nunca atrasa o botão verde, que se pode tocar logo. */
+  --dur-texto-volta: 200ms;            /* resumo, detalhe e números do dia, quando as palhetas assentam */
+  --dur-progresso: 300ms;              /* a barra dos lembretes a encher (DURACAO_DA_BARRA_MS em hoje.js) */
+  --dur-visto-quadro: 440ms;           /* o visto do fim, com a mola de ressalto ligeiro */
+  --dur-abrir-resto: 200ms;            /* as linhas de Depois vêm, abertas com um toque */
+  --dur-menos-movimento: 150ms;        /* com reduzir movimento, só desvanecer */
+}
+
+/* Seleção, cursor e números com a cor da casa. */
+::selection {
+  background: color-mix(in srgb, var(--cor-verde) 35%, transparent);
+  color: var(--cor-tinta);
+}
+
+input,
+textarea {
+  caret-color: var(--cor-verde-tinta);
+}
+
+/* =========================================================
+   Títulos na letra do quadro
+   ========================================================= */
+.cabecalho__titulo {
+  font-family: var(--letra-quadro);
+  font-stretch: 86%;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+.cabecalho--compacto .cabecalho__titulo {
+  font-stretch: 100%;
+  font-weight: 650;
+}
+
+.cabecalho__sub {
+  font-variant-numeric: tabular-nums;
+}
+
+/* No Hoje, a linha por baixo do título diz quantas marcações há hoje e abre a agenda do dia.
+   Tem a altura de um alvo de toque, mas sobe para junto do título. */
+.cabecalho__ligacao {
+  display: block;
+  width: fit-content;
+  min-height: var(--toque-min);
+  margin-top: -6px;
+  margin-bottom: -10px;
+  padding-block: 11px;
+  color: var(--cor-tinta-2);
+  font-size: var(--texto-menor);
+  font-weight: var(--peso-medio);
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+/* As duas últimas palavras e a seta nunca se separam ("às 12h00" e a seta ficam juntas). */
+.cabecalho__fim {
+  white-space: nowrap;
+}
+
+.cabecalho__ligacao .icone {
+  --tamanho-icone: 16px;
+  display: inline-block;
+  margin-left: var(--esp-1);
+  vertical-align: -3px;
+  color: var(--cor-tinta-3);
+  transition: transform var(--dur-rapida) var(--curva-padrao);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cabecalho__ligacao:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .cabecalho__ligacao:hover .icone {
+    transform: translateX(2px);
+  }
+}
+
+/* =========================================================
+   Palhetas
+   ========================================================= */
+.palhetas {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: var(--palheta-largura, 2rem);
+  gap: 2px;
+}
+
+/* O nome ocupa a largura do quadro numa só fila. Com a letra grande, a palheta e a letra deixam
+   de crescer quando já não cabem na célula (cqi é a largura do quadro), e o nome nunca parte. */
+.palhetas--nome {
+  display: grid;
+  grid-auto-flow: initial;
+  grid-template-columns: repeat(var(--celulas), minmax(0, 1fr));
+  container-type: inline-size;
+  --palheta-altura: min(2.125rem, 12cqi);
+  --palheta-letra: min(1.4375rem, 8cqi);
+}
+
+.palhetas--numero {
+  --palheta-largura: 2.125rem;
+  --palheta-altura: 2.875rem;
+  --palheta-letra: 2.375rem;
+}
+
+/* O contador dos grupos, uma palheta pequena por algarismo. A junta passa por trás do
+   algarismo, que a este tamanho ficava cortado ao meio. */
+.palhetas--conta {
+  --palheta-largura: 1.625rem;
+  --palheta-altura: 1.625rem;
+  --palheta-letra: 1rem;
+  flex-shrink: 0;
+}
+
+.palhetas--conta .palheta__letra {
+  position: relative;
+  z-index: 2;
+}
+
+/* O contador dos grupos, a rodar no Hoje e parado nos Adiantamentos, logo a seguir ao título. */
+.grupo__titulo :is(.palhetas--conta, .seccao-titulo__conta) {
+  margin-left: var(--esp-2);
+  vertical-align: 1px;
+}
+
+/* O tamanho da palheta nunca depende da letra (altura fixa, largura da grelha), por isso a troca
+   de letra a meio da volta fica fechada dentro dela e não recalcula o resto da página. */
+.palheta {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  height: var(--palheta-altura, 2.5rem);
+  border-radius: 3px;
+  background: var(--cor-palheta);
+  overflow: hidden;
+  contain: strict;
+}
+
+.palheta::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 50% 0;
+  z-index: -1;
+  background: var(--cor-palheta-cima);
+}
+
+.palheta::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 0.5px);
+  height: 1px;
+  z-index: 1;
+  background: var(--cor-palheta-junta);
+}
+
+.palheta__letra {
+  display: block;
+  color: var(--cor-quadro-tinta);
+  font-family: var(--letra-quadro);
+  font-size: var(--palheta-letra, 2rem);
+  font-stretch: 74%;
+  font-weight: 700;
+  line-height: 1;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  transform-origin: 50% 50%;
+  white-space: pre;
+}
+
+/* =========================================================
+   O quadro dos lembretes, no topo do Hoje
+   ========================================================= */
+.pilha--hoje {
+  --espaco: var(--esp-7);
+}
+
+.painel {
+  position: relative;
+  padding: var(--esp-3);
+  border-radius: 14px;
+  background: var(--cor-quadro);
+  color: var(--cor-quadro-tinta);
+  box-shadow: 0 14px 28px -18px rgb(20 20 20 / 0.6), 0 2px 6px -2px rgb(20 20 20 / 0.25);
+}
+
+.painel :focus-visible {
+  outline-color: var(--cor-verde);
+}
+
+/* Com a letra grande, o número fica em cima e a conta passa para baixo dele. */
+.painel__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-3);
+}
+
+.painel__conta {
+  flex: 1 1 8em;
+  min-width: 0;
+}
+
+.painel__titulo {
+  font-size: var(--texto-corpo);
+  font-weight: var(--peso-forte);
+  line-height: 1.2;
+}
+
+.painel__resumo {
+  margin-top: 2px;
+  color: var(--cor-quadro-tinta-2);
+  font-size: var(--texto-menor);
+  line-height: 1.3;
+}
+
+.painel__proximo {
+  margin-top: 10px;
+  padding-top: var(--esp-3);
+  border-top: 1px solid var(--cor-quadro-linha);
+}
+
+/* O nome inteiro, quando o quadro só mostra parte dele. */
+.painel__inteiro {
+  margin-top: var(--esp-2);
+  color: var(--cor-quadro-tinta);
+  font-size: var(--texto-menor);
+  font-weight: var(--peso-forte);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* Dia, hora, preço e serviço. Nunca mais de duas linhas, e a hora e o preço vêm primeiro. */
+.painel__detalhe {
+  display: -webkit-box;
+  margin-top: var(--esp-2);
+  overflow: hidden;
+  color: var(--cor-quadro-tinta-3);
+  font-size: var(--texto-menor);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.painel__inteiro + .painel__detalhe {
+  margin-top: 2px;
+}
+
+.painel__nota {
+  margin-top: 2px;
+  color: var(--cor-quadro-tinta-2);
+  font-size: var(--texto-menor);
+  line-height: 1.3;
+}
+
+.painel__botao {
+  width: 100%;
+  min-height: var(--toque-grande);
+  margin-top: 14px;
+  padding-inline: var(--esp-2);
+  font-size: var(--texto-corpo);
+  white-space: normal;
+  text-wrap: balance;
+}
+
+.painel__ajuda {
+  margin-top: 6px;
+  color: var(--cor-quadro-tinta-2);
+  font-size: var(--texto-pequeno);
+  line-height: 1.35;
+}
+
+/* A barra dos lembretes de hoje. "2 de 6 pessoas lembradas" e, por baixo, um traço que enche da
+   esquerda para a direita. O trilho faz de filete antes do nome. A parte cheia é a barra inteira
+   encolhida com scaleX, por isso nada muda de tamanho nem obriga a recalcular a página. */
+.painel__progresso {
+  margin-top: 10px;
+}
+
+.painel__progresso-texto {
+  color: var(--cor-quadro-tinta-2);
+  font-size: var(--texto-pequeno);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.painel__barra {
+  display: block;
+  height: 3px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--cor-quadro-linha);
+}
+
+.painel__enche {
+  display: block;
+  height: 100%;
+  background: var(--cor-verde);
+  transform: scaleX(var(--para, 0));
+  transform-origin: 0 50%;
+}
+
+.painel__progresso + .painel__proximo {
+  margin-top: var(--esp-3);
+  padding-top: 0;
+  border-top: 0;
+}
+
+.painel--feito .painel__progresso {
+  margin-top: 0;
+}
+
+/* A volta. O resumo, o detalhe da pessoa seguinte, a linha da barra e os números do dia ficam
+   escondidos e parados até as palhetas começarem a rodar (painel--a-rodar), e entram quando elas
+   assentam (--fim-numero, --fim-nome e --fim-barra vêm de hoje.js). Lê-se primeiro o nome a cair
+   e só depois o dia e a hora. A barra enche nessa altura, em 300 ms. Nada disto toca no botão
+   verde, que está pronto a tocar desde o primeiro fotograma. Com reduzir movimento não há volta,
+   logo nada disto acontece e tudo aparece já no sítio. Os seletores vão em :where para o
+   painel--a-rodar, mais abaixo, os pôr a andar. */
+.painel--muda-numero :where(.painel__topo .painel__resumo),
+.painel--muda-nome :where(.painel__inteiro, .painel__detalhe, .painel__nota, .painel__fim .painel__resumo, .painel__dia),
+.painel--muda-progresso :where(.painel__progresso-texto) {
+  animation: painel-texto-entra var(--dur-texto-volta) var(--curva-saida) backwards paused;
+}
+
+.painel--muda-numero :where(.painel__topo .painel__resumo) {
+  animation-delay: var(--fim-numero, 0ms);
+}
+
+.painel--muda-nome :where(.painel__inteiro, .painel__detalhe, .painel__nota, .painel__fim .painel__resumo, .painel__dia) {
+  animation-delay: var(--fim-nome, 0ms);
+}
+
+.painel--muda-progresso :where(.painel__progresso-texto) {
+  animation-delay: var(--fim-barra, 0ms);
+}
+
+.painel--muda-progresso :where(.painel__enche) {
+  animation: progresso-enche var(--dur-progresso) var(--curva-padrao) backwards paused;
+  animation-delay: var(--fim-barra, 0ms);
+}
+
+.painel--a-rodar :where(.painel__resumo, .painel__inteiro, .painel__detalhe, .painel__nota, .painel__dia,
+  .painel__progresso-texto, .painel__enche) {
+  animation-play-state: running;
+}
+
+@keyframes painel-texto-entra {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+/* Parte do que a dona já viu (--de) e acaba no que é agora (--para, o valor de repouso). */
+@keyframes progresso-enche {
+  from { transform: scaleX(var(--de, 0)); }
+}
+
+/* Quem vem depois, escondido até se abrir. */
+.painel__resto {
+  margin-top: var(--esp-2);
+  border-top: 1px solid var(--cor-quadro-linha);
+}
+
+.painel__resto > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--toque);
+  margin-bottom: calc(var(--esp-3) * -1);
+  color: var(--cor-quadro-tinta-3);
+  font-size: var(--texto-menor);
+  font-weight: var(--peso-forte);
+  list-style: none;
+  cursor: pointer;
+}
+
+.painel__resto > summary::-webkit-details-marker {
+  display: none;
+}
+
+.painel__resto > summary .icone {
+  --tamanho-icone: 20px;
+  color: var(--cor-quadro-tinta-2);
+  transition: transform var(--dur-rapida) var(--curva-padrao);
+}
+
+.painel__resto[open] > summary {
+  margin-bottom: 0;
+}
+
+.painel__resto[open] > summary .icone {
+  transform: rotate(180deg);
+}
+
+/* Aberta com um toque, as pessoas aparecem todas juntas, num instante. Sem escada, porque a
+   lista abre-se muitas vezes por dia. Aberta por um desenho, já lá estão. */
+.painel__resto.a-abrir .tarefa {
+  animation: painel-texto-entra var(--dur-abrir-resto) var(--curva-saida) backwards;
+}
+
+.tarefas--painel .tarefa {
+  border-color: var(--cor-quadro-linha);
+}
+
+.tarefas--painel .tarefa:last-child {
+  border-bottom: 0;
+}
+
+.tarefas--painel .tarefa__titulo {
+  color: var(--cor-quadro-tinta);
+}
+
+.tarefas--painel .tarefa__detalhe {
+  color: var(--cor-quadro-tinta-2);
+}
+
+.painel .botao--secundario {
+  background: transparent;
+  border-color: var(--cor-quadro-borda);
+  color: var(--cor-quadro-tinta);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .painel .botao--secundario:hover {
+    border-color: var(--cor-quadro-tinta-2);
+  }
+}
+
+/* Sem nada por mandar. O quadro roda para TUDO LEMBRADO e o visto verde desenha-se no fim,
+   numa palheta verde do tamanho das outras. Com o dia arrumado diz TUDO EM DIA e mostra os
+   números do dia. Antes da primeira marcação diz SEM MARCAÇÕES. */
+.painel--feito {
+  display: grid;
+  gap: var(--esp-3);
+}
+
+.painel__fim {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+}
+
+.painel__fim .painel__resumo {
+  margin: 0;
+  color: var(--cor-quadro-tinta-3);
+}
+
+/* Os números reais do dia, como as linhas de um horário. O número na coluna da esquerda, em letra
+   do quadro, e o que conta à direita. Só os que não são zero. A coluna dos números tem a largura
+   do maior (subgrid), por isso "20 €" e "7" alinham. O filete por baixo entra com eles. */
+.painel__dia {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px var(--esp-3);
+  margin: 0;
+  padding: 2px 0 14px;
+  border-bottom: 1px solid var(--cor-quadro-linha);
+  list-style: none;
+}
+
+.painel__dia > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+
+.painel__dia-numero {
+  color: var(--cor-quadro-tinta);
+  font-family: var(--letra-quadro);
+  font-size: 1.375rem;
+  font-stretch: 76%;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.painel__dia-rotulo {
+  color: var(--cor-quadro-tinta-2);
+  font-size: var(--texto-menor);
+  line-height: 1.3;
+}
+
+.painel__visto {
+  --tamanho-icone: 22px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: 3px;
+  background: var(--cor-verde);
+  color: var(--cor-sobre-verde);
+}
+
+.painel__visto .visto-desenho {
+  stroke-width: 2.25;
+}
+
+/* O visto desenha-se com a mola de ressalto ligeiro, em 440 ms, sempre igual. A mola passa um
+   pouco do fim (1,5 %). O traço tem uma folga de 0,05 depois do fim, para essa passagem nunca
+   abrir um buraco no começo do visto. Sem a mola (tokens.css antigo), a curva de saída. */
+.painel__visto .visto-desenho path {
+  stroke-dasharray: 1.05 1.05;
+  stroke-dashoffset: 0.05;
+  animation: visto-quadro var(--dur-visto-quadro) var(--mola-ligeira, var(--curva-saida)) backwards;
+}
+
+@keyframes visto-quadro {
+  from { stroke-dashoffset: 1.05; }
+}
+
+/* Na volta, a palheta verde só chega quando o nome assenta, e o visto desenha-se logo a seguir. */
+.painel--muda-nome .painel__visto {
+  animation: visto-chega var(--dur-media) var(--curva-saida) backwards paused;
+  animation-delay: var(--fim-nome, 0ms);
+}
+
+.painel--muda-nome .painel__visto .visto-desenho path {
+  animation-delay: calc(var(--fim-nome, 0ms) + var(--dur-rapida));
+  animation-play-state: paused;
+}
+
+.painel--a-rodar .painel__visto,
+.painel--a-rodar .painel__visto .visto-desenho path {
+  animation-play-state: running;
+}
+
+@keyframes visto-chega {
+  from { opacity: 0; transform: perspective(140px) rotateX(-72deg); }
+}
+
+/* Num desenho sem volta (a dona tocou noutra coisa), o visto já está feito. Uma vez por volta. */
+.painel__visto--parado .visto-desenho path {
+  animation: none;
+  stroke-dasharray: none;
+}
+
+.painel__nova {
+  width: 100%;
+}
+
+/* Menos movimento. O quadro troca sem volta, por isso nada entra e o visto já vem desenhado.
+   As linhas de Depois vêm só desvanecem, sem subir. */
+@media (prefers-reduced-motion: reduce) {
+  .painel__resto.a-abrir .tarefa {
+    animation: quadro-desvanece var(--dur-menos-movimento) linear backwards;
+  }
+
+  .painel__visto .visto-desenho path {
+    animation: none;
+    stroke-dasharray: none;
+  }
+}
+
+@keyframes quadro-desvanece {
+  from { opacity: 0; }
+}
+
+/* =========================================================
+   Grupos do Hoje (à espera, sinais, veio ou faltou, agenda)
+   ========================================================= */
+.grupo__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-1) var(--esp-3);
+  padding-bottom: var(--esp-2);
+}
+
+.grupo__titulo {
+  margin-right: auto;
+  font-family: var(--letra-quadro);
+  font-size: 1.3125rem;
+  font-stretch: 86%;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.005em;
+}
+
+/* A ligação tem 44 px de alvo, mas não empurra o filete para baixo. */
+.grupo__ligacao {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--toque-min);
+  margin-block: -10px;
+  color: var(--cor-verde-tinta);
+  font-size: var(--texto-menor);
+  font-weight: var(--peso-forte);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+.grupo__vazio {
+  padding: var(--esp-3) 0;
+  border-top: 1.5px solid var(--cor-tinta);
+}
+
+/* No Hoje, a agenda abre como os outros grupos, com o filete de tinta por cima das linhas. */
+.grupo > .agenda {
+  border-top: 1.5px solid var(--cor-tinta);
+}
+
+/* Linhas com uma ação à direita. Com a letra grande, o botão passa para baixo do nome. */
+.tarefas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1.5px solid var(--cor-tinta);
+}
+
+.tarefa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-3);
+  min-height: 4.25rem;
+  padding: var(--esp-2) 0;
+  border-bottom: 1px solid var(--cor-linha);
+}
+
+.tarefa__abrir {
+  display: flex;
+  flex: 1 1 10em;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--toque-min);
+  color: inherit;
+  text-decoration: none;
+}
+
+.tarefa__titulo {
+  font-weight: var(--peso-forte);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.tarefa__detalhe {
+  color: var(--cor-tinta-3);
+  font-size: var(--texto-menor);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.tarefa > .botao {
+  flex-shrink: 0;
+}
+
+.tarefa--fecho {
+  padding: var(--esp-3) 0;
+}
+
+.tarefa--fecho > .tarefa__abrir {
+  flex-basis: 100%;
+}
+
+.texto-atencao {
+  color: var(--cor-perigo);
+  font-weight: var(--peso-forte);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tarefa__abrir:hover .tarefa__titulo {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* Botão só com ícone, do tamanho de um alvo de toque. */
+.botao--icone-so {
+  width: var(--toque);
+  padding: 0;
+  flex-shrink: 0;
+}
+
+/* =========================================================
+   O dia em colunas, como um horário
+   A lista (.agenda) é a grelha das três colunas, hora, quem e estado. Cada linha usa a mesma
+   grelha (subgrid), por isso os nomes partem todos à mesma largura e os estados alinham de cima
+   a baixo, como num quadro. A lista é também o contentor das container queries. Estreita
+   (320 px, ou letra grande), o estado desce para baixo do serviço. Mais estreita ainda, a hora
+   e o estado ficam na primeira linha e o nome ganha a largura toda.
+   ========================================================= */
+.agenda-cabeca {
+  display: grid;
+  grid-template-columns: var(--largura-hora) minmax(0, 1fr) auto;
+  column-gap: var(--esp-3);
+  padding-bottom: 6px;
+  color: var(--cor-tinta-3);
+  font-family: var(--letra-quadro);
+  font-size: 0.75rem;
+  font-stretch: 82%;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.agenda-cabeca > :last-child {
+  text-align: right;
+}
+
+/* O filete de tinta abre a lista, com ou sem a cabeça por cima, como nos grupos do Hoje. */
+.agenda {
+  container: agenda / inline-size;
+  display: grid;
+  grid-template-columns: [hora] var(--largura-hora) [quem] minmax(0, 1fr) [estado] auto [fim];
+  column-gap: var(--esp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1.5px solid var(--cor-tinta);
+}
+
+.agenda-linha,
+.agenda-livre {
+  display: grid;
+  grid-column: hora / fim;
+  grid-template-columns: subgrid;
+}
+
+.agenda-linha {
+  border-bottom: 1px solid var(--cor-linha);
+}
+
+/* Antes do tempo livre o filete também fica tracejado, e o livre fica entre dois tracejados. */
+.agenda-linha:has(+ .agenda-livre) {
+  border-bottom-style: dashed;
+  border-bottom-color: var(--cor-linha-forte);
+}
+
+/* A hora, o nome e o estado assentam na mesma linha de base, como uma linha de horário,
+   mesmo quando o serviço parte em duas linhas por baixo do nome. */
+.agenda-linha__abrir {
+  display: grid;
+  grid-column: hora / fim;
+  grid-template-columns: subgrid;
+  row-gap: 6px;
+  align-items: first baseline;
+  align-content: center;
+  min-height: 4rem;
+  padding: var(--esp-2) 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* A linha cuja marcação mudou de estado desde a última vez que a dona a viu (agenda.js, também
+   no Hoje). Acende logo com um realce muito claro do verde, que se apaga devagar e acaba antes
+   de 1 s, por baixo do texto e sem apanhar toques. A etiqueta chega com a mola rápida (na secção
+   dos estados). Uma falta nunca acende a verde, acende em tinta. */
+.agenda-linha--mudou {
+  --dur-realce: 900ms;
+  position: relative;
+  isolation: isolate;
+}
+
+.agenda-linha--mudou::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(var(--esp-2) * -1);
+  z-index: -1;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--cor-verde) 10%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  animation: realce-apaga var(--dur-realce) linear both;
+}
+
+.agenda-linha--mudou:has(.estado--mau)::before {
+  background: color-mix(in srgb, var(--cor-tinta) 6%, transparent);
+}
+
+/* Numa lista que entra em escada (movimento.css), a linha acende e a etiqueta chega quando a
+   linha já vai a meio de entrar, e não enquanto ainda está escondida. */
+.lista-escada > .agenda-linha--mudou::before,
+.lista-escada > .agenda-linha--mudou .estado {
+  animation-delay: calc(min(var(--i, 0), 12) * var(--passo-escada) + var(--dur-lenta) * 0.4);
+}
+
+@keyframes realce-apaga {
+  0% {
+    opacity: 0;
+    animation-timing-function: var(--curva-saida);
+  }
+  8% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.agenda-linha__hora {
+  grid-column: hora / quem;
+  grid-row: 1;
+  font-family: var(--letra-quadro);
+  font-size: 1.625rem;
+  font-stretch: 76%;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.005em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.agenda-linha__quem {
+  grid-column: quem / estado;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Só parte uma palavra que sozinha não caiba na coluna, nunca "Ana Rodrigue / s". */
+.agenda-linha__nome {
+  font-weight: var(--peso-medio);
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.agenda-linha__nome--riscado {
+  text-decoration: line-through;
+  text-decoration-color: var(--cor-faltou);
+  text-decoration-thickness: 1.5px;
+}
+
+.agenda-linha__servico {
+  color: var(--cor-tinta-3);
+  font-size: var(--texto-menor);
+  line-height: 1.3;
+  text-wrap: pretty;
+  overflow-wrap: break-word;
+  font-variant-numeric: tabular-nums;
+}
+
+.agenda-linha__abrir > .estado {
+  grid-column: estado / fim;
+  grid-row: 1;
+}
+
+.agenda-linha--passou .agenda-linha__hora,
+.agenda-linha--passou .agenda-linha__nome,
+.agenda-linha--passou .agenda-linha__servico {
+  color: var(--cor-passou);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .agenda-linha__abrir:hover .agenda-linha__nome {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .agenda-linha__abrir:hover .agenda-linha__nome--riscado {
+    text-decoration: line-through;
+  }
+}
+
+/* O tempo livre entre marcações, onde cabe quem desmarcou. Alinha com os nomes. */
+.agenda-livre {
+  align-items: center;
+  min-height: 2rem;
+  border-bottom: 1px dashed var(--cor-linha-forte);
+}
+
+.agenda-livre__texto {
+  grid-column: quem / fim;
+  color: var(--cor-tinta-3);
+  font-family: var(--letra-quadro);
+  font-size: var(--texto-pequeno);
+  font-stretch: 86%;
+  font-weight: 600;
+}
+
+/* Estreita. O estado desce para baixo do serviço, e quem e serviço ficam também com o espaço
+   da coluna do estado, que fica vazia. */
+@container agenda (width < 20rem) {
+  .agenda-linha__quem {
+    grid-column: quem / fim;
+  }
+
+  .agenda-linha__abrir > .estado {
+    grid-column: quem / fim;
+    grid-row: 2;
+    justify-self: start;
+    max-width: none;
+  }
+}
+
+/* Muito estreita (letra a 200 %). A hora e o estado em cima, quem e serviço por baixo, à largura toda. */
+@container agenda (width < 13rem) {
+  .agenda-linha__abrir > .estado {
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .agenda-linha__quem {
+    grid-column: hora / fim;
+    grid-row: 2;
+  }
+
+  .agenda-livre__texto {
+    grid-column: hora / fim;
+  }
+}
+
+/* Estado de cada marcação, em palavra, nunca só em cor. Pode partir em duas linhas
+   ("Lembrar / quarta"), para nunca tirar mais de 7rem ao nome. */
+.estado {
+  justify-self: end;
+  max-width: 7rem;
+  padding: 6px 8px 5px;
+  border: 1.5px solid transparent;
+  border-radius: 4px;
+  font-family: var(--letra-quadro);
+  font-size: 0.8125rem;
+  font-stretch: 78%;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.05em;
+  text-align: center;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* Telemóveis de 360 px. A hora e o estado apertam para o nome caber. */
+@media (max-width: 374px) {
+  :root {
+    --largura-hora: 3.75rem;
+  }
+
+  .agenda-linha__hora {
+    font-size: 1.4375rem;
+  }
+
+  .estado {
+    padding-inline: 6px;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+  }
+}
+
+.estado--bom {
+  background: var(--cor-verde);
+  color: var(--cor-sobre-verde);
+}
+
+.estado--mau {
+  background: var(--cor-faltou);
+  color: #ffffff;
+}
+
+.estado--neutro {
+  background: var(--cor-estado-neutro);
+  color: var(--cor-estado-neutro-tinta);
+}
+
+.estado--espera {
+  border-color: var(--cor-tinta);
+  color: var(--cor-tinta);
+}
+
+.estado--fazer {
+  background: var(--cor-quadro);
+  color: var(--cor-quadro-tinta);
+}
+
+/* A etiqueta nova de uma linha que mudou de estado chega de 0,9 com a mola rápida. */
+.agenda-linha--mudou .estado {
+  animation: estado-chega var(--dur-media) var(--mola-rapida, var(--curva-saida)) backwards;
+}
+
+@keyframes estado-chega {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes estado-aparece {
+  from { opacity: 0; }
+}
+
+/* Com menos movimento a etiqueta não cresce, só aparece, e o realce apaga-se na mesma, porque
+   cor e opacidade não fazem mexer nada. O CSS de base põe as animações a 1 ms, daí o important. */
+@media (prefers-reduced-motion: reduce) {
+  .agenda-linha--mudou .estado {
+    animation-name: estado-aparece;
+    animation-duration: 150ms !important;
+  }
+
+  .agenda-linha--mudou::before {
+    animation-duration: var(--dur-realce) !important;
+  }
+}
+
+/* =========================================================
+   A faixa da semana, na Agenda
+   Por cima, a semana e as setas. Por baixo, os sete dias à largura toda (45 px cada a 360 px,
+   49 px a 390 px). As letras e os números crescem com a letra do telemóvel só até onde cabem
+   (cqi é a largura da faixa).
+   ========================================================= */
+.semana {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.semana__topo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1);
+  min-height: var(--toque-min);
+  margin-right: -10px;
+}
+
+.semana__titulo {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--cor-tinta-2);
+  font-size: var(--texto-menor);
+  font-weight: var(--peso-medio);
+  font-variant-numeric: tabular-nums;
+}
+
+.semana__dias {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A 320 px os dias juntam-se e entram um pouco na margem, para cada um ter 44 px de largura. */
+@media (max-width: 339px) {
+  .semana__dias {
+    gap: 0;
+    margin-inline: calc(var(--esp-3) * -1);
+  }
+}
+
+.semana__dia {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 68px;
+  padding: 7px 0 6px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    background-color var(--dur-media) var(--curva-padrao),
+    color var(--dur-media) var(--curva-padrao);
+}
+
+.semana__letra {
+  color: var(--cor-tinta-3);
+  font-family: var(--letra-quadro);
+  font-size: min(0.75rem, 4cqi);
+  font-stretch: 82%;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.semana__numero {
+  font-family: var(--letra-quadro);
+  font-size: min(1.375rem, 9cqi);
+  font-stretch: 78%;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.semana__ponto {
+  width: 5px;
+  height: 5px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--cor-tinta-2);
+}
+
+.semana__ponto--vazio {
+  background: transparent;
+}
+
+.semana__dia--passado .semana__numero {
+  color: var(--cor-passou);
+}
+
+/* Hoje tem o número verde e uma moldura, para não se distinguir só pela cor. */
+.semana__dia--hoje .semana__numero {
+  color: var(--cor-verde-tinta);
+}
+
+.semana__dia--hoje:not(.semana__dia--escolhido) {
+  box-shadow: inset 0 0 0 1.5px var(--cor-verde-tinta);
+}
+
+/* O dia escolhido é uma palheta, escura, com o ponto verde. */
+.semana__dia--escolhido {
+  background: var(--cor-quadro);
+  color: var(--cor-quadro-tinta);
+}
+
+.semana__dia--escolhido .semana__letra {
+  color: var(--cor-quadro-tinta-2);
+}
+
+.semana__dia--escolhido .semana__numero,
+.semana__dia--escolhido.semana__dia--hoje .semana__numero {
+  color: var(--cor-quadro-tinta);
+}
+
+.semana__dia--escolhido .semana__ponto:not(.semana__ponto--vazio) {
+  background: var(--cor-verde);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .semana__dia:not(.semana__dia--escolhido):hover {
+    background: color-mix(in srgb, var(--cor-tinta) 6%, transparent);
+  }
+}
+
+/* =========================================================
+   O dia escolhido
+   A linha do dia (o dia, a contagem e Nova marcação) fica presa em cima, por baixo da faixa
+   da demonstração, enquanto a lista passa por trás. O resto do ecrã rola.
+   ========================================================= */
+/* O dia passa com um deslize para o lado (agenda.js). O browser fica só com o deslize na vertical
+   e com o ampliar com dois dedos, e o lado vem para o gesto. */
+.agenda-dia {
+  container: agenda-dia / inline-size;
+  touch-action: pan-y pinch-zoom;
+}
+
+/* Durante o arrasto o bloco e o botão Nova (que fica quieto) vão para camadas próprias. Só
+   durante, porque cada camada gasta memória. */
+.agenda-dia--a-arrastar,
+.agenda-dia--a-arrastar .agenda-dia__nova {
+  will-change: transform;
+}
+
+/* O Nova anula o deslize do bloco a cada movimento do dedo. Com a transição do botão chegava
+   sempre atrasado e escorregava com o dia. O bloco também fica sem transição, porque com menos
+   movimento a de 1 ms de base.css atrasava-o um fotograma e o Nova tremia. */
+.agenda-dia--a-arrastar,
+.agenda-dia--a-arrastar .agenda-dia__nova {
+  transition: none;
+}
+
+.agenda-dia__topo {
+  position: sticky;
+  top: var(--topo-fixo, var(--seguro-cima));
+  z-index: var(--z-barra);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2) var(--esp-3);
+  padding-block: var(--esp-2) var(--esp-3);
+  background: var(--cor-fundo);
+}
+
+/* O filete por baixo da linha presa. Onde o browser sabe ligar uma animação ao scroll, só
+   aparece quando a linha já está presa. Nos outros fica sempre, discreto. */
+.agenda-dia__topo::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--cor-linha);
+}
+
+@supports (animation-timeline: view()) {
+  .agenda-dia {
+    view-timeline: --agenda-dia block;
+    view-timeline-inset: var(--topo-fixo, var(--seguro-cima)) 0px;
+  }
+
+  .agenda-dia__topo::after {
+    animation: filete-preso linear both;
+    animation-timeline: --agenda-dia;
+    animation-range: exit-crossing 0px exit-crossing 12px;
+  }
+}
+
+@keyframes filete-preso {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.agenda-dia__topo .seccao-titulo {
+  min-width: 0;
+  margin: 0;
+  color: var(--cor-tinta);
+  font-family: var(--letra-quadro);
+  font-size: 1.3125rem;
+  font-stretch: 86%;
+  font-weight: 700;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+}
+
+.agenda-dia__topo .seccao-titulo__conta {
+  font-family: var(--letra);
+  font-size: var(--texto-menor);
+  font-weight: var(--peso-medio);
+  white-space: nowrap;
+}
+
+.agenda-dia__vazio {
+  padding: var(--esp-4) 0;
+  border-top: 1.5px solid var(--cor-tinta);
+}
+
+/* A cabeça segue a lista. Sem a coluna do estado quando ele desce, e nenhuma quando o nome
+   passa para baixo da hora. */
+@container agenda-dia (width < 20rem) {
+  .agenda-cabeca > :last-child {
+    display: none;
+  }
+}
+
+/* Estreito, o botão fica "Nova" para caber ao lado do dia e a linha presa não ocupar o dobro.
+   O resto da palavra continua lá para o leitor de ecrã, que ouve Nova marcação. */
+@container agenda-dia (width < 21rem) {
+  .agenda-dia__nova-resto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container agenda-dia (width < 13rem) {
+  .agenda-cabeca {
+    display: none;
+  }
+}
+
+/* =========================================================
+   Troca de dia na Agenda
+   Entre dois dias, trocarEcra põe html[data-direcao] em dia-frente, dia-tras ou dia
+   (direcaoEntre em logica.js). O ecrã não desliza inteiro. A palheta do dia escolhido corre
+   com a mola para o dia novo, a faixa cruza os números e o bloco do dia sai para um lado e entra
+   do outro, num eixo partilhado de cerca de 240 ms, como pede o relatório de movimento. O velho
+   apaga-se em 100 ms, quase todo logo no começo, e o novo entra a meio disso com a mola padrão.
+   Nesta troca a lista não entra em escada (agenda.js já não lhe põe a classe).
+   Com menos movimento não há View Transition (movimento.js) e o dia novo aparece num
+   desvanecimento de 150 ms (agenda.js).
+   ========================================================= */
+/* Durante a transição os toques chegam ao html. Como no bloco do dia, o browser fica só com o
+   rolar na vertical e um deslize logo a seguir ao outro chega a agenda.js, que o entrega ao dia. */
+html[data-direcao^="dia"] {
+  touch-action: pan-y pinch-zoom;
+}
+
+html[data-direcao^="dia"] .semana {
+  view-transition-name: semana;
+}
+
+html[data-direcao^="dia"] .semana__dia--escolhido {
+  view-transition-name: dia-escolhido;
+}
+
+html[data-direcao^="dia"] .agenda-dia {
+  view-transition-name: agenda-dia;
+}
+
+/* Nova marcação é o mesmo botão nos dois dias. Fica quieto. */
+html[data-direcao^="dia"] .agenda-dia__nova {
+  view-transition-name: agenda-nova;
+}
+
+html[data-direcao^="dia"]::view-transition-old(ecra) {
+  animation: none;
+  opacity: 0;
+}
+
+html[data-direcao^="dia"]::view-transition-new(ecra) {
+  animation: none;
+}
+
+html[data-direcao^="dia"]::view-transition-group(semana),
+html[data-direcao^="dia"]::view-transition-old(semana),
+html[data-direcao^="dia"]::view-transition-new(semana) {
+  animation-duration: var(--dur-media);
+  animation-timing-function: var(--curva-padrao);
+}
+
+html[data-direcao^="dia"]::view-transition-group(dia-escolhido) {
+  animation-duration: var(--dur-media);
+  animation-timing-function: var(--mola-padrao, var(--curva-saida));
+}
+
+html[data-direcao^="dia"]::view-transition-old(dia-escolhido),
+html[data-direcao^="dia"]::view-transition-new(dia-escolhido) {
+  animation-duration: var(--dur-rapida);
+  animation-timing-function: var(--curva-padrao);
+}
+
+html[data-direcao^="dia"]::view-transition-group(agenda-dia) {
+  animation-duration: var(--dur-media);
+  animation-timing-function: var(--mola-padrao, var(--curva-saida));
+}
+
+/* O dia velho apaga-se depressa logo no início, e o novo só entra quando o velho já quase
+   desapareceu, para as duas listas nunca se lerem uma por cima da outra. */
+html[data-direcao^="dia"]::view-transition-old(agenda-dia),
+html[data-direcao^="dia"]::view-transition-new(agenda-dia) {
+  mix-blend-mode: normal;
+}
+
+html[data-direcao="dia-frente"]::view-transition-old(agenda-dia) {
+  animation: dia-sai-esquerda var(--dur-instante) var(--curva-padrao) both;
+}
+
+html[data-direcao="dia-frente"]::view-transition-new(agenda-dia) {
+  animation: dia-entra-direita calc(var(--dur-media) - var(--dur-instante) * 0.5)
+    var(--mola-padrao, var(--curva-saida)) calc(var(--dur-instante) * 0.5) both;
+}
+
+html[data-direcao="dia-tras"]::view-transition-old(agenda-dia) {
+  animation: dia-sai-direita var(--dur-instante) var(--curva-padrao) both;
+}
+
+html[data-direcao="dia-tras"]::view-transition-new(agenda-dia) {
+  animation: dia-entra-esquerda calc(var(--dur-media) - var(--dur-instante) * 0.5)
+    var(--mola-padrao, var(--curva-saida)) calc(var(--dur-instante) * 0.5) both;
+}
+
+@keyframes dia-sai-esquerda {
+  to { opacity: 0; transform: translateX(-24px); }
+}
+
+@keyframes dia-sai-direita {
+  to { opacity: 0; transform: translateX(24px); }
+}
+
+@keyframes dia-entra-direita {
+  from { opacity: 0; transform: translateX(24px); }
+}
+
+@keyframes dia-entra-esquerda {
+  from { opacity: 0; transform: translateX(-24px); }
+}
+
+/* Sem View Transitions (e com movimento), trocarEcra põe ecra--entra-dia-frente ou
+   ecra--entra-dia-tras no ecrã novo. Só o bloco do dia entra, do lado certo. */
+.ecra--entra-dia-frente .agenda-dia {
+  animation: dia-entra-direita var(--dur-media) var(--mola-padrao, var(--curva-saida)) backwards;
+}
+
+.ecra--entra-dia-tras .agenda-dia {
+  animation: dia-entra-esquerda var(--dur-media) var(--mola-padrao, var(--curva-saida)) backwards;
+}
+
+/* =========================================================
+   Troca de dia por deslize
+   agenda.js põe html[data-gesto] (dia, ou semana quando o deslize passa de domingo para segunda
+   ou ao contrário), --gesto-distancia (até o bloco sair do ecrã), --gesto-mola e --gesto-dur, a
+   mola padrão calculada a partir da velocidade do dedo, para o bloco não parar ao largar. O
+   grupo leva o dia do sítio onde o dedo o largou para o sítio dele, com a mesma mola. Por cima
+   disso, o dia velho anda uma distância para fora e o novo vem encostado a ele do outro lado,
+   como duas páginas lado a lado. A palheta do dia escolhido e o botão Nova vão com a mesma mola.
+   ========================================================= */
+html[data-gesto][data-direcao^="dia"]::view-transition-group(agenda-dia),
+html[data-gesto][data-direcao^="dia"]::view-transition-group(dia-escolhido),
+html[data-gesto][data-direcao^="dia"]::view-transition-group(agenda-nova) {
+  animation-duration: var(--gesto-dur, var(--dur-media));
+  animation-timing-function: var(--gesto-mola, var(--mola-padrao, var(--curva-saida)));
+}
+
+html[data-gesto][data-direcao="dia-frente"]::view-transition-old(agenda-dia) {
+  animation: gesto-sai-esquerda var(--gesto-dur, var(--dur-media))
+    var(--gesto-mola, var(--mola-padrao, var(--curva-saida))) both;
+}
+
+html[data-gesto][data-direcao="dia-tras"]::view-transition-old(agenda-dia) {
+  animation: gesto-sai-direita var(--gesto-dur, var(--dur-media))
+    var(--gesto-mola, var(--mola-padrao, var(--curva-saida))) both;
+}
+
+/* O dia novo aparece logo no início, para não se ver a chegar do nada a meio do ecrã. */
+html[data-gesto][data-direcao="dia-frente"]::view-transition-new(agenda-dia) {
+  animation:
+    gesto-entra-direita var(--gesto-dur, var(--dur-media)) var(--gesto-mola, var(--mola-padrao, var(--curva-saida))) both,
+    gesto-aparece var(--dur-instante) var(--curva-padrao) both;
+}
+
+html[data-gesto][data-direcao="dia-tras"]::view-transition-new(agenda-dia) {
+  animation:
+    gesto-entra-esquerda var(--gesto-dur, var(--dur-media)) var(--gesto-mola, var(--mola-padrao, var(--curva-saida))) both,
+    gesto-aparece var(--dur-instante) var(--curva-padrao) both;
+}
+
+/* Para outra semana, a palheta não atravessa a faixa ao contrário do dedo. Os sete dias saem e
+   entram como o bloco do dia, e o título da semana cruza no sítio. */
+html[data-gesto="semana"][data-direcao^="dia"] .semana__dia--escolhido {
+  view-transition-name: none;
+}
+
+html[data-gesto="semana"][data-direcao^="dia"] .semana__dias {
+  view-transition-name: semana-dias;
+}
+
+html[data-gesto="semana"]::view-transition-old(semana-dias),
+html[data-gesto="semana"]::view-transition-new(semana-dias) {
+  mix-blend-mode: normal;
+}
+
+html[data-gesto="semana"]::view-transition-group(semana-dias) {
+  animation-duration: var(--gesto-dur, var(--dur-media));
+  animation-timing-function: var(--gesto-mola, var(--mola-padrao, var(--curva-saida)));
+}
+
+html[data-gesto="semana"][data-direcao="dia-frente"]::view-transition-old(semana-dias) {
+  animation: gesto-sai-esquerda var(--gesto-dur, var(--dur-media))
+    var(--gesto-mola, var(--mola-padrao, var(--curva-saida))) both;
+}
+
+html[data-gesto="semana"][data-direcao="dia-tras"]::view-transition-old(semana-dias) {
+  animation: gesto-sai-direita var(--gesto-dur, var(--dur-media))
+    var(--gesto-mola, var(--mola-padrao, var(--curva-saida))) both;
+}
+
+html[data-gesto="semana"][data-direcao="dia-frente"]::view-transition-new(semana-dias) {
+  animation:
+    gesto-entra-direita var(--gesto-dur, var(--dur-media)) var(--gesto-mola, var(--mola-padrao, var(--curva-saida))) both,
+    gesto-aparece var(--dur-instante) var(--curva-padrao) both;
+}
+
+html[data-gesto="semana"][data-direcao="dia-tras"]::view-transition-new(semana-dias) {
+  animation:
+    gesto-entra-esquerda var(--gesto-dur, var(--dur-media)) var(--gesto-mola, var(--mola-padrao, var(--curva-saida))) both,
+    gesto-aparece var(--dur-instante) var(--curva-padrao) both;
+}
+
+@keyframes gesto-sai-esquerda {
+  to { transform: translateX(calc(var(--gesto-distancia, 100vw) * -1)); }
+}
+
+@keyframes gesto-sai-direita {
+  to { transform: translateX(var(--gesto-distancia, 100vw)); }
+}
+
+@keyframes gesto-entra-direita {
+  from { transform: translateX(var(--gesto-distancia, 100vw)); }
+}
+
+@keyframes gesto-entra-esquerda {
+  from { transform: translateX(calc(var(--gesto-distancia, 100vw) * -1)); }
+}
+
+@keyframes gesto-aparece {
+  from { opacity: 0; }
+}
+
+/* =========================================================
+   A letra do quadro nos outros ecrãs. Títulos e números grandes, nunca o texto corrido.
+   ========================================================= */
+.frase-resultado,
+.ficha-cliente__nome,
+.numero-grande__valor,
+.decisao__o-que,
+.config__titulo,
+.vazio__frase,
+.texto-copiar__titulo {
+  font-family: var(--letra-quadro);
+  font-stretch: 86%;
+  letter-spacing: -0.01em;
+}
+
+.frase-resultado__numero,
+.comparacao__numero,
+.tabela-numeros td {
+  font-family: var(--letra-quadro);
+  font-stretch: 82%;
+  font-variant-numeric: tabular-nums;
+}
+
+.frase-resultado {
+  font-weight: 700;
+}
+
+/* =========================================================
+   Ficha e Sinais
+   A ficha repete a linha da Agenda que a dona tocou, as tarefas e a linha do tempo abrem com
+   o título do quadro e o filete de tinta, e os Sinais são linhas do horário, com a hora e o
+   dia à esquerda e o estado em palavra à direita.
+   ========================================================= */
+
+/* As etiquetas que ainda restam (Regra e mensagens) desenham-se como os estados do quadro. */
+.etiqueta {
+  gap: 0;
+  min-height: 0;
+  padding: 6px 8px 5px;
+  border-radius: 4px;
+  font-family: var(--letra-quadro);
+  font-size: 0.8125rem;
+  font-stretch: 78%;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.etiqueta .icone {
+  display: none;
+}
+
+.etiqueta--bom,
+.etiqueta--recebido,
+.etiqueta--confirmou {
+  background: var(--cor-verde);
+  border-color: transparent;
+  color: var(--cor-sobre-verde);
+}
+
+.etiqueta--faltou {
+  background: var(--cor-faltou);
+  color: #ffffff;
+}
+
+.etiqueta--urgente,
+.etiqueta--atrasado {
+  background: var(--cor-quadro);
+  color: var(--cor-quadro-tinta);
+}
+
+.etiqueta--pendente,
+.etiqueta--sinal-pedido,
+.etiqueta--por-lembrar {
+  background: transparent;
+  border-color: var(--cor-tinta);
+  color: var(--cor-tinta);
+}
+
+.etiqueta--neutra,
+.etiqueta--veio,
+.etiqueta--lembrada,
+.etiqueta--desmarcou,
+.etiqueta--libertada {
+  background: var(--cor-estado-neutro);
+  border-color: transparent;
+  color: var(--cor-estado-neutro-tinta);
+}
+
+/* O cartão de marcação do sistema escreve a hora como a Agenda. */
+.cartao-marcacao__hora {
+  font-family: var(--letra-quadro);
+  font-size: 1.625rem;
+  font-stretch: 76%;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.005em;
+}
+
+/* ---------- Ficha ---------- */
+
+.ficha {
+  --espaco: var(--esp-6);
+}
+
+.ficha-cliente__confianca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-2);
+  margin-top: var(--esp-1);
+  color: var(--cor-tinta-3);
+  font-size: var(--texto-menor);
+}
+
+/* A linha da marcação, a mesma da Agenda. A hora ocupa a coluna da esquerda e assenta na
+   linha de base do serviço, como a hora e o nome na Agenda. O dia e o adiantamento correm por
+   baixo do estado para não apertarem a 360 px. */
+.ficha-linha {
+  display: grid;
+  grid-template-columns: var(--largura-hora) minmax(0, 1fr);
+  column-gap: var(--esp-3);
+  row-gap: 2px;
+  align-items: center;
+  padding: var(--esp-3) 0;
+  border-top: 1.5px solid var(--cor-tinta);
+  border-bottom: 1px solid var(--cor-linha);
+}
+
+.ficha-linha__hora {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: first baseline;
+}
+
+/* O serviço e o estado lado a lado. O serviço pede pelo menos 7em, e se não houver espaço
+   para isso e para o estado (letra grande, ecrã estreito), o estado desce para a linha de
+   baixo em vez de partir as palavras a meio. */
+:is(.ficha-linha__topo, .sinais-linha__topo) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-1) var(--esp-3);
+  min-width: 0;
+}
+
+:is(.ficha-linha__servico, .sinais-linha__nome) {
+  flex: 1 1 7em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ficha-linha__topo {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: first baseline;
+}
+
+.ficha-linha__servico {
+  font-weight: var(--peso-forte);
+  line-height: 1.3;
+}
+
+.ficha-linha__servico--riscado {
+  text-decoration: line-through;
+  text-decoration-color: var(--cor-faltou);
+  text-decoration-thickness: 1.5px;
+}
+
+.ficha-linha__detalhe {
+  grid-column: 2;
+  grid-row: 2;
+  color: var(--cor-tinta-3);
+  font-size: var(--texto-menor);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.ficha-linha__sinal {
+  grid-column: 2;
+  grid-row: 3;
+  margin-top: var(--esp-2);
+  color: var(--cor-tinta-2);
+  font-size: var(--texto-menor);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.ficha-linha--passou :is(.ficha-linha__hora, .ficha-linha__servico) {
+  color: var(--cor-passou);
+}
+
+/* O que falta fazer, uma tarefa por linha, com os botões por baixo. */
+.ficha-tarefas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1.5px solid var(--cor-tinta);
+}
+
+.ficha-tarefa {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--esp-3) 0 var(--esp-4);
+  border-bottom: 1px solid var(--cor-linha);
+}
+
+.ficha-tarefa__titulo {
+  font-weight: var(--peso-forte);
+  line-height: 1.3;
+}
+
+.ficha-tarefa__detalhe {
+  color: var(--cor-tinta-3);
+  font-size: var(--texto-menor);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.ficha-tarefa > :is(.botoes, .fecho) {
+  margin-top: var(--esp-3);
+}
+
+.ficha-tarefa > .botoes + .botoes--esquerda {
+  margin-top: var(--esp-1);
+}
+
+/* Os botões fantasma alinham o ícone pela margem do texto. */
+.ficha-tarefa .botoes--esquerda > .botao--fantasma,
+.ficha-apagar > .botao--fantasma,
+.sinais-linha__libertar {
+  margin-left: calc(var(--esp-3) * -1);
+  padding-inline: var(--esp-3);
+}
+
+.ficha-nada {
+  padding: var(--esp-3) 0;
+  border-top: 1.5px solid var(--cor-tinta);
+  color: var(--cor-tinta-2);
+}
+
+.ficha-fechada {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+
+/* A linha do tempo como um horário. O passo em letra do quadro, quadrados de tinta nos feitos. */
+.ficha .linha-tempo {
+  padding-top: var(--esp-4);
+  border-top: 1.5px solid var(--cor-tinta);
+}
+
+.linha-tempo__nome {
+  display: block;
+  font-family: var(--letra-quadro);
+  font-size: 1.0625rem;
+  font-stretch: 86%;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.linha-tempo__passo:not(.linha-tempo__passo--feito) .linha-tempo__nome {
+  color: var(--cor-tinta-3);
+}
+
+.ficha .linha-tempo__passo::before {
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.ficha .linha-tempo__passo--feito::before {
+  background: var(--cor-quadro);
+  border-color: var(--cor-quadro);
+}
+
+/* Apagar fica sozinho no fim, em tinta, com o porquê por baixo. */
+.ficha-apagar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: var(--esp-3);
+  border-top: 1px solid var(--cor-linha);
+}
+
+/* ---------- Sinais ---------- */
+
+.sinais {
+  --espaco: var(--esp-7);
+}
+
+.sinais-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1.5px solid var(--cor-tinta);
+}
+
+.sinais-linha {
+  display: grid;
+  grid-template-columns: var(--largura-hora) minmax(0, 1fr);
+  grid-template-areas:
+    "quando topo"
+    "quando detalhe"
+    ". botoes"
+    ". extra";
+  column-gap: var(--esp-3);
+  align-items: center;
+  padding: var(--esp-2) 0 var(--esp-4);
+  border-bottom: 1px solid var(--cor-linha);
+}
+
+.sinais-linha__quando {
+  grid-area: quando;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* A hora fica ao meio da linha do nome, que tem a altura de um toque. */
+.sinais-linha__hora {
+  margin-top: max(0px, calc((var(--toque-min) - 1em) / 2));
+}
+
+.sinais-linha__dia {
+  color: var(--cor-tinta-3);
+  font-size: var(--texto-pequeno);
+  font-weight: var(--peso-forte);
+  line-height: 1.2;
+}
+
+.sinais-linha__topo {
+  grid-area: topo;
+}
+
+.sinais-linha__nome {
+  display: flex;
+  align-items: center;
+  min-height: var(--toque-min);
+  color: inherit;
+  font-weight: var(--peso-forte);
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sinais-linha__nome:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.sinais-linha__detalhe {
+  grid-area: detalhe;
+  align-self: start;
+}
+
+.sinais-linha__servico {
+  color: var(--cor-tinta-3);
+  font-size: var(--texto-menor);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.sinais-linha__sinal {
+  margin-top: var(--esp-1);
+  color: var(--cor-tinta-2);
+  font-size: var(--texto-menor);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+.sinais-linha__sinal strong {
+  color: var(--cor-tinta);
+  font-weight: var(--peso-negrito);
+}
+
+.sinais-linha__recebido {
+  color: var(--cor-verde-tinta);
+  font-weight: var(--peso-forte);
+}
+
+.sinais-linha__visto {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  vertical-align: -4px;
+  --tamanho-icone: 20px;
+}
+
+.sinais-linha__botoes {
+  grid-area: botoes;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+  margin-top: var(--esp-3);
+}
+
+.sinais-linha__botoes > .botao {
+  flex: 1 1 0;
+  min-width: fit-content; /* como os pares das folhas, componentes.css */
+  padding-inline: var(--esp-3);
+}
+
+.sinais-linha__libertar {
+  grid-area: extra;
+  justify-self: start;
+  margin-top: var(--esp-1);
+}
+
+/* Com letra grande, o texto destes botões parte em vez de sair do ecrã. */
+.botao:is(.sinais-linha__libertar, .ficha-libertar) {
+  min-width: 0;
+  max-width: calc(100% + var(--esp-3));
+  white-space: normal;
+  text-align: left;
+}
+
+/* O estado que acabou de mudar chega como o da Agenda (estado-chega, mais acima), de 0,9 com a
+   mola rápida e sem ressalto. Com menos movimento só aparece. */
+:is(.ficha-linha__topo, .sinais-linha__topo) > .estado.a-mudar {
+  animation: estado-chega var(--dur-media) var(--mola-rapida, var(--curva-saida)) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.ficha-linha__topo, .sinais-linha__topo) > .estado.a-mudar {
+    animation-name: estado-aparece;
+    animation-duration: 150ms !important;
+  }
+}
+
+/* =========================================================
+   Ecrãs secundários
+   Números, Regra e mensagens, Definições e a configuração da primeira vez, mais as peças
+   partilhadas que os trazem ao quadro. O título de secção igual ao dos grupos do Hoje, as
+   escolhas marcadas como o dia escolhido da semana, a barra dos passos, a tabela e as faltas
+   dos Números, os serviços e as mensagens em linhas sem cartão.
+   ========================================================= */
+
+/* Título de secção, a mesma peça do título dos grupos do Hoje. O título do dia na Agenda tem
+   o seu arranjo (mais acima neste ficheiro) e fica de fora do filete e da palheta. */
+.seccao-titulo {
+  font-family: var(--letra-quadro);
+  font-size: 1.3125rem;
+  font-stretch: 86%;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.005em;
+  color: var(--cor-tinta);
+}
+
+.seccao-titulo:not(.agenda-dia__topo *) {
+  padding-bottom: var(--esp-2);
+  border-bottom: 1.5px solid var(--cor-tinta);
+}
+
+/* Logo antes da cabeça das colunas (o Hoje no nível 1), é a cabeça que leva o filete. */
+.seccao-titulo:has(+ .agenda-cabeca) {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* O contador é uma palheta pequena, como o dos grupos. A palheta dos passos da configuração
+   é a mesma peça. */
+.seccao-titulo__conta:not(.agenda-dia__topo *),
+.passos__palheta {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  min-width: 1.625rem;
+  height: 1.625rem;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--cor-quadro);
+  color: var(--cor-quadro-tinta);
+  font-family: var(--letra-quadro);
+  font-size: 0.9375rem;
+  font-stretch: 80%;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Escolhas ----------
+   A escolha marcada é a palheta do dia escolhido na faixa da semana. Escura, texto branco e o
+   visto verde. Assim o único verde de cada ecrã é o botão que se toca. Vale para os chips da
+   Nova marcação, das Definições e da configuração, e para as escolhas em lista. */
+.escolha,
+.escolhas--lista > .escolha {
+  border-radius: 6px;
+}
+
+.escolha:has(> input:checked) {
+  background: var(--cor-quadro);
+  border-color: var(--cor-quadro);
+  color: var(--cor-quadro-tinta);
+}
+
+.escolha:has(> input:checked) .escolha__extra {
+  color: var(--cor-quadro-tinta-2);
+}
+
+.escolha:has(> input:checked)::before {
+  background: var(--cor-verde);
+}
+
+.escolhas--lista > .escolha:has(> input:checked)::after {
+  border-color: var(--cor-verde);
+}
+
+/* A ajuda por baixo de uma linha de escolhas que desliza (Antes do nome) não encosta às escolhas. */
+.grupo-escolhas > .campo__ajuda {
+  margin-top: var(--esp-2);
+}
+
+/* ---------- Passos da configuração ----------
+   O título do passo com a palheta "2 de 5" ao lado e, no lugar do filete, cinco traços de
+   tinta. O traço do passo atual cresce da esquerda. */
+.passos {
+  gap: var(--esp-2);
+}
+
+.passos__cabeca {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--esp-3);
+}
+
+/* A palheta alinha pela primeira linha do título, que pode partir em duas. */
+.passos__palheta {
+  margin-top: 0.3rem;
+}
+
+.passos__barra {
+  gap: 3px;
+}
+
+.passos__seg,
+.passos__seg--atual {
+  height: 3px;
+  border-radius: 1px;
+  background: var(--cor-linha-forte);
+}
+
+.passos__seg::after {
+  background: var(--cor-quadro);
+}
+
+.passos__seg--atual::after {
+  animation: crescer-x var(--dur-lenta) var(--curva-saida) backwards;
+  animation-delay: var(--dur-rapida);
+}
+
+/* O passo 0, no iPhone, ainda não conta. Fica o título com o filete de tinta. */
+.passos--sem-conta {
+  padding-bottom: var(--esp-2);
+  border-bottom: 1.5px solid var(--cor-tinta);
+}
+
+/* ---------- Números ---------- */
+.numeros-ecra__topo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding-top: var(--esp-2);
+}
+
+.numeros-ecra__nota {
+  color: var(--cor-tinta-2);
+  text-wrap: pretty;
+}
+
+.numeros-ecra__nota .frase-resultado__numero {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.comparacao__nome {
+  font-family: var(--letra-quadro);
+  font-size: 1.125rem;
+  font-stretch: 86%;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.comparacao__numero {
+  font-stretch: 82%;
+}
+
+.tabela-numeros thead th {
+  font-family: var(--letra-quadro);
+  font-size: 0.75rem;
+  font-stretch: 82%;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* As secções que abrem e fecham nos Números, com o título do tamanho dos grupos. */
+.dobravel--grupo > summary {
+  gap: var(--esp-3);
+  min-height: 3.5rem;
+}
+
+.dobravel__titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  font-family: var(--letra-quadro);
+  font-size: 1.3125rem;
+  font-stretch: 86%;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.005em;
+}
+
+.dobravel--grupo > summary .seccao-titulo__conta {
+  margin-left: 0;
+}
+
+.dobravel--grupo > summary .icone {
+  color: var(--cor-tinta);
+}
+
+.dobravel__corpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  padding-bottom: var(--esp-4);
+}
+
+.dobravel--grupo[open] > .dobravel__corpo {
+  animation: escada-entra var(--dur-media) var(--curva-saida) backwards;
+}
+
+.numeros-ecra__dobraveis > .dobravel:last-child {
+  border-bottom: 1px solid var(--cor-linha);
+}
+
+/* As faltas uma a uma, como as linhas da Agenda. O dia numa coluna estreita no lugar da hora,
+   com o mês por baixo, quem e o serviço ao meio e o estado à direita. Servem também a
+   configuração. */
+.faltas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1.5px solid var(--cor-tinta);
+}
+
+.falta-linha {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr) auto;
+  column-gap: var(--esp-3);
+  align-items: center;
+  width: 100%;
+  min-height: 4rem;
+  padding: var(--esp-2) 0;
+  border-bottom: 1px solid var(--cor-linha);
+  color: inherit;
+  text-align: left;
+}
+
+.falta-linha__dia {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.falta-linha__numero {
+  font-family: var(--letra-quadro);
+  font-size: 1.625rem;
+  font-stretch: 76%;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.falta-linha__mes {
+  color: var(--cor-tinta-3);
+  font-family: var(--letra-quadro);
+  font-size: 0.75rem;
+  font-stretch: 82%;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.falta-linha__quem {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.falta-linha__nome {
+  font-weight: var(--peso-medio);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.falta-linha__detalhe {
+  color: var(--cor-tinta-3);
+  font-size: var(--texto-menor);
+  line-height: 1.3;
+  text-wrap: pretty;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.falta-linha:hover .falta-linha__nome {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* ---------- Serviços, nas Definições e na configuração ----------
+   Uma linha por serviço, sem cartão. O nome à esquerda, o preço e a duração na letra do quadro. */
+.servicos {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.config .servicos {
+  border-top: 1.5px solid var(--cor-tinta);
+}
+
+.servico-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  width: 100%;
+  min-height: 3.5rem;
+  padding: var(--esp-2) 0;
+  border-bottom: 1px solid var(--cor-linha);
+  color: inherit;
+  text-align: left;
+}
+
+.servico-linha__nome {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--peso-medio);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.servico-linha__preco {
+  flex-shrink: 0;
+  color: var(--cor-tinta-2);
+  font-family: var(--letra-quadro);
+  font-size: 1.0625rem;
+  font-stretch: 82%;
+  font-weight: 650;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.servico-linha__icone {
+  --tamanho-icone: 20px;
+  flex-shrink: 0;
+  color: var(--cor-tinta-3);
+}
+
+.servicos__vazio {
+  padding: var(--esp-3) 0;
+  border-bottom: 1px solid var(--cor-linha);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .servico-linha:hover .servico-linha__nome {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* ---------- Regra e mensagens ----------
+   As mensagens fechadas, uma por linha, com a seta à esquerda, o nome, o atalho em palheta
+   clara e Copiar à direita. O texto abre por baixo com um toque. */
+.mensagens {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  margin-top: var(--esp-2);
+}
+
+.mensagens__grupo {
+  font-family: var(--letra-quadro);
+  font-size: 1.125rem;
+  font-stretch: 86%;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.mensagens__lista {
+  container: mensagens / inline-size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1.5px solid var(--cor-tinta);
+}
+
+.mensagem {
+  position: relative;
+  border-bottom: 1px solid var(--cor-linha);
+}
+
+.mensagem__cabeca {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: var(--esp-2);
+  align-items: center;
+  min-height: 3.5rem;
+  padding: var(--esp-2) 6rem var(--esp-2) 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.mensagem__cabeca::-webkit-details-marker {
+  display: none;
+}
+
+.mensagem__seta {
+  --tamanho-icone: 20px;
+  color: var(--cor-tinta-3);
+  transform: rotate(-90deg);
+  transition: transform var(--dur-media) var(--curva-saida);
+}
+
+.mensagem__dobra[open] .mensagem__seta {
+  transform: none;
+}
+
+.mensagem__titulo {
+  font-weight: var(--peso-medio);
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.mensagem__marcas {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.mensagem__marcas .estado {
+  padding-block: 4px 3px;
+}
+
+/* Copiar fica sempre à vista, à direita da linha, mesmo com a mensagem fechada. */
+.mensagem__copiar {
+  position: absolute;
+  top: 6px;
+  right: 0;
+}
+
+/* Num ecrã estreito com a letra grande (320 px a 130 %), os 6rem guardados para o Copiar deixavam
+   o título tão apertado que Confirmação e adiantamento partiam a meio. Aí o Copiar desce para
+   baixo do título, alinhado com ele, e o título fica com a linha toda. */
+@container mensagens (width < 15rem) {
+  .mensagem__cabeca {
+    padding-right: 0;
+  }
+
+  .mensagem__copiar {
+    position: static;
+    margin: 0 0 var(--esp-3) 28px;
+  }
+}
+
+.mensagem__corpo {
+  padding: 0 0 var(--esp-4) 28px;
+}
+
+.mensagem__dobra[open] > .mensagem__corpo {
+  animation: escada-entra var(--dur-media) var(--curva-saida) backwards;
+}
+
+.mensagem .mensagem-previa {
+  margin-left: 0;
+  box-shadow: none;
+}
+
+/* O atalho do WhatsApp Business numa palheta clara, sem maiúsculas para se escrever igual. */
+.atalho {
+  display: inline-block;
+  padding: 4px 6px 3px;
+  border-radius: 4px;
+  background: var(--cor-estado-neutro);
+  color: var(--cor-estado-neutro-tinta);
+  font-family: var(--letra-quadro);
+  font-size: 0.8125rem;
+  font-stretch: 78%;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mensagem__cabeca:hover .mensagem__titulo {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}

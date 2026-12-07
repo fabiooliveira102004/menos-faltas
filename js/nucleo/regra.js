@@ -2,7 +2,8 @@
 // A regra de faltas. Decide se se pede sinal e porquê (com o sinal que passa de uma marcação
 // desmarcada a tempo e o limite das 3 horas), calcula o valor (arredondado ao euro, mínimo 5 €),
 // vê se uma desmarcação foi a tempo ou em cima da hora, calcula o prazo do sinal e gera a
-// descrição que a cliente põe no MB WAY.
+// descrição que a pessoa põe no MB WAY. Os motivos são curtos e neutros, servem a qualquer
+// negócio (quem marca pode ser cliente, aluno ou paciente) e aparecem na Nova marcação e na ficha.
 
 import {
   paraData, somarHoras, formatarDiaCurto, formatarHora, isoLisboa, partesLisboa, diaLisboa, somarDias, dataDeLisboa, MESES,
@@ -19,6 +20,9 @@ export const REGRA_PADRAO = Object.freeze({
   inicio: null,
   marcacoesAntes: 0,
   nivel: 2,
+  // O primeiro lembrete sai tantos dias antes, e na véspera vai um segundo a quem não respondeu.
+  lembrarDiasAntes: 2,
+  segundoLembrete: true,
 });
 
 export const SINAL_TIPOS = ['fixo', 'percentagem'];
@@ -136,7 +140,7 @@ export function sinalPorUsar(clienteId, marcacoes = []) {
  * - Com inicio, uma marcação daqui a menos de HORAS_MINIMAS_PARA_SINAL horas não pede sinal,
  *   porque não haveria prazo para ele chegar.
  * @param {object} p
- * @param {object|null} p.cliente a cliente (null ou sem id é uma cliente nova)
+ * @param {object|null} p.cliente quem marca (null ou sem id é a primeira vez)
  * @param {object} p.regra
  * @param {number} p.precoCent preço do serviço escolhido
  * @param {object[]} [p.marcacoes] todas as marcações guardadas
@@ -144,7 +148,7 @@ export function sinalPorUsar(clienteId, marcacoes = []) {
  * @param {Date|string|null} [p.inicio] início da marcação nova, para o limite das 3 horas
  * @param {Date|string} [p.agora]
  * @returns {{pedir:boolean, valorCent:number, motivo:string, texto:string, transitado?:object}}
- *   motivo curto ("cliente nova") e texto para a letra grande ("Pedir sinal de 10 €, cliente nova"),
+ *   motivo curto ("primeira vez") e texto para a letra grande ("Pedir adiantamento de 10 €, primeira vez"),
  *   transitado é a marcação desmarcada de onde vem o sinal
  */
 export function decidirSinal({ cliente, regra, precoCent, marcacoes = [], perdas = [], inicio = null, agora = new Date() }) {
@@ -156,8 +160,8 @@ export function decidirSinal({ cliente, regra, precoCent, marcacoes = [], perdas
     return {
       pedir: false,
       valorCent: 0,
-      motivo: 'sinal já pago',
-      texto: `Sinal já pago, ${formatarEuros(anterior.sinal.valorCent)} recebidos${quando}, de uma marcação desmarcada a tempo`,
+      motivo: 'adiantamento já pago',
+      texto: `Adiantamento já pago, ${formatarEuros(anterior.sinal.valorCent)} recebidos${quando}, de uma marcação desmarcada a tempo`,
       transitado: anterior,
     };
   }
@@ -170,7 +174,7 @@ export function decidirSinal({ cliente, regra, precoCent, marcacoes = [], perdas
         pedir: false,
         valorCent: 0,
         motivo: 'marcação muito perto',
-        texto: `Sem sinal, a marcação é daqui a menos de ${HORAS_MINIMAS_PARA_SINAL} horas e o sinal não chegava a tempo`,
+        texto: `Sem adiantamento, a marcação é daqui a menos de ${HORAS_MINIMAS_PARA_SINAL} horas e o adiantamento não chegava a tempo`,
       };
     }
   }
@@ -180,25 +184,25 @@ export function decidirSinal({ cliente, regra, precoCent, marcacoes = [], perdas
 // A regra pura, sem o sinal que transita nem o limite das horas.
 function decisaoDaRegra({ cliente, r, precoCent, marcacoes, perdas }) {
   const valorCent = valorDoSinal(r, precoCent);
-  const sim = (motivo) => ({ pedir: true, valorCent, motivo, texto: `Pedir sinal de ${formatarEuros(valorCent)}, ${motivo}` });
-  const nao = (motivo) => ({ pedir: false, valorCent: 0, motivo, texto: `Sem sinal, ${motivo}` });
+  const sim = (motivo) => ({ pedir: true, valorCent, motivo, texto: `Pedir adiantamento de ${formatarEuros(valorCent)}, ${motivo}` });
+  const nao = (motivo) => ({ pedir: false, valorCent: 0, motivo, texto: `Sem adiantamento, ${motivo}` });
 
-  if (r.pedirA === 'ninguem') return nao('a regra não pede sinal');
-  if (cliente?.deConfianca) return nao('cliente de confiança');
+  if (r.pedirA === 'ninguem') return nao('a regra não pede adiantamento');
+  if (cliente?.deConfianca) return nao('de confiança');
 
   const hist = cliente?.id
     ? historicoCliente(cliente.id, marcacoes, perdas)
     : { nova: true, faltosa: false, ultimaFalta: null };
 
   if (hist.faltosa) return sim(motivoDaFalta(hist.ultimaFalta));
-  if (hist.nova) return sim('cliente nova');
-  if (r.pedirA === 'todas') return sim('a regra pede sinal a todas as clientes');
-  return nao('cliente fixa');
+  if (hist.nova) return sim('primeira vez');
+  if (r.pedirA === 'todas') return sim('a regra pede adiantamento a toda a gente');
+  return nao('já veio e nunca faltou');
 }
 
 /**
- * A regra volta a pedir sinal a esta cliente da próxima vez? Não com a regra Ninguém nem a uma
- * cliente de confiança. Serve para as respostas a quem desmarca não prometerem um sinal que não vem.
+ * A regra volta a pedir adiantamento a esta pessoa da próxima vez? Não com a regra Ninguém nem a
+ * quem é de confiança. Serve para as respostas a quem desmarca não prometerem um adiantamento que não vem.
  * @param {object} [regra]
  * @param {object|null} [cliente]
  */
@@ -281,7 +285,7 @@ export function sinalAtrasado(marcacao, regra, agora = new Date()) {
 }
 
 /**
- * Estado do lembrete da véspera, para a lista de Amanhã.
+ * Estado simples do lembrete, para as etiquetas. As fases com dias estão em lembretes.js.
  * @returns {'por_lembrar'|'lembrada'|'confirmou'}
  */
 export function estadoLembrete(marcacao) {

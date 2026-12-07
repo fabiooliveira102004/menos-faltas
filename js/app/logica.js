@@ -1,29 +1,33 @@
 // Autor: Fábio Daniel Araújo Oliveira
 // Lógica da app da dona que não mexe na página. Rotas, modo da página (real ou demonstração),
-// listas de Hoje, Amanhã e Sinais, linha do tempo da ficha, procura de clientes, leitura de
+// fila do Hoje, estados da Agenda, sinais, linha do tempo da ficha, procura de clientes, leitura de
 // euros e durações escritos pela dona, validações dos formulários e a decisão da abertura.
 // Tudo puro, para se poder testar com node --test.
 
 import {
-  diaLisboa, hoje, amanha, somarDias, diasEntre, somarHoras, paraData, dataValida,
+  diaLisboa, hoje, amanha, somarDias, diasEntre, somarHoras, paraData, dataValida, dataDeLisboa,
   formatarDiaRelativo, formatarHora, partesLisboa, MESES,
   estadoLembrete, sinalAtrasado, prazoDoSinal,
   normalizarTelefone, formatarTelefone, mascararTelefone,
   copiaEmFalta, aplicarAssinatura, obterModelo,
+  formatarDiaPerto, faseDoLembrete, diaDoPrimeiroLembrete,
 } from '../nucleo/index.js';
 
 /* ---------------------------------------------------------
    Rotas
    --------------------------------------------------------- */
 
-/** Os quatro separadores da barra de baixo, pela ordem em que aparecem. */
-export const SEPARADORES = ['hoje', 'amanha', 'sinais', 'numeros'];
+/** Os três separadores da barra de baixo, pela ordem em que aparecem. */
+export const SEPARADORES = ['hoje', 'agenda', 'numeros'];
 
 /** Profundidade de cada ecrã, para saber para que lado desliza a transição. */
 const PROFUNDIDADE = {
-  hoje: 0, amanha: 0, sinais: 0, numeros: 0,
-  regra: 1, definicoes: 1, ficha: 1,
+  hoje: 0, agenda: 0, numeros: 0,
+  sinais: 1, regra: 1, definicoes: 1, ficha: 1,
 };
+
+/** Endereços antigos que ainda podem estar guardados num ecrã principal ou num link. */
+const ROTAS_ANTIGAS = { amanha: 'agenda' };
 
 /**
  * Lê o hash do endereço. "#ficha/abc" dá { nome: 'ficha', param: 'abc' }.
@@ -33,7 +37,8 @@ const PROFUNDIDADE = {
  */
 export function lerRota(hash) {
   const limpo = String(hash ?? '').replace(/^#\/?/, '');
-  const [nome, ...resto] = limpo.split('/');
+  const [lido, ...resto] = limpo.split('/');
+  const nome = ROTAS_ANTIGAS[lido] ?? lido;
   if (!(nome in PROFUNDIDADE)) return { nome: 'hoje', param: null };
   let param = null;
   if (resto.length) {
@@ -41,6 +46,12 @@ export function lerRota(hash) {
     try { param = decodeURIComponent(resto.join('/')); } catch { return { nome: 'hoje', param: null }; }
   }
   if (nome === 'ficha' && !param) return { nome: 'hoje', param: null };
+  // A agenda abre num dia, "#agenda/2026-12-09". Um dia estragado abre hoje.
+  // Também tem de ser um dia que existe (nada de 30 de fevereiro), entre 2000 e 2099.
+  if (nome === 'agenda' && param && !(/^20\d{2}-\d{2}-\d{2}$/.test(param) && somarDias(param, 0) === param)) {
+    return { nome, param: null };
+  }
+  if (lido !== nome) return { nome, param: null };
   return { nome, param };
 }
 
@@ -52,9 +63,19 @@ export function hashDaRota({ nome, param = null }) {
 /**
  * Para que lado desliza o ecrã novo. Entre separadores, de lado. Para um subecrã,
  * para a frente. De volta a um separador, para trás.
- * @returns {'lado'|'frente'|'tras'}
+ * Dentro da Agenda, de um dia para outro, só o dia muda. dia-frente para um dia depois,
+ * dia-tras para um dia antes e dia quando é o mesmo dia escrito de outra maneira
+ * ("#agenda" e "#agenda/<hoje>"). Sem dia na rota, a agenda está em hoje.
+ * @returns {'lado'|'frente'|'tras'|'dia-frente'|'dia-tras'|'dia'}
  */
-export function direcaoEntre(antes, depois) {
+export function direcaoEntre(antes, depois, agora = new Date()) {
+  if (antes?.nome === 'agenda' && depois?.nome === 'agenda') {
+    const a = antes.param ?? hoje(agora);
+    const d = depois.param ?? hoje(agora);
+    if (d > a) return 'dia-frente';
+    if (d < a) return 'dia-tras';
+    return 'dia';
+  }
   const a = PROFUNDIDADE[antes?.nome] ?? 0;
   const d = PROFUNDIDADE[depois?.nome] ?? 0;
   if (d > a) return 'frente';
@@ -186,12 +207,12 @@ export function etiquetaDoSinal(marcacao, regra, agora = new Date()) {
   const e = marcacao?.sinal?.estado;
   if (e === 'pedido') {
     return sinalAtrasado(marcacao, regra, agora)
-      ? { classe: 'etiqueta--atrasado', texto: 'Sinal atrasado', icone: 'relogio' }
-      : { classe: 'etiqueta--sinal-pedido', texto: 'Sinal pedido', icone: 'sinais' };
+      ? { classe: 'etiqueta--atrasado', texto: 'Adiantamento atrasado', icone: 'relogio' }
+      : { classe: 'etiqueta--sinal-pedido', texto: 'Adiantamento pedido', icone: 'sinais' };
   }
-  if (e === 'recebido') return { classe: 'etiqueta--recebido', texto: 'Sinal recebido', icone: 'visto' };
-  if (e === 'dispensado') return { classe: 'etiqueta--neutra', texto: 'Sinal dispensado', icone: 'sinais' };
-  if (e === 'devolvido') return { classe: 'etiqueta--neutra', texto: 'Sinal devolvido', icone: 'sinais' };
+  if (e === 'recebido') return { classe: 'etiqueta--recebido', texto: 'Adiantamento recebido', icone: 'visto' };
+  if (e === 'dispensado') return { classe: 'etiqueta--neutra', texto: 'Adiantamento dispensado', icone: 'sinais' };
+  if (e === 'devolvido') return { classe: 'etiqueta--neutra', texto: 'Adiantamento devolvido', icone: 'sinais' };
   return null;
 }
 
@@ -245,16 +266,16 @@ export function linhaDoTempo(marcacao, agora = new Date()) {
 
   const s = m.sinal ?? {};
   if (s.estado === 'dispensado') {
-    passos.push({ nome: 'Sinal dispensado', quando: 'Desta vez', feito: true });
+    passos.push({ nome: 'Adiantamento dispensado', quando: 'Desta vez', feito: true });
   } else if (s.estado === 'recebido' && !s.recebidoEm && !s.pedidoEm) {
-    passos.push({ nome: 'Sinal já pago', quando: 'Numa marcação desmarcada a tempo', feito: true });
+    passos.push({ nome: 'Adiantamento já pago', quando: 'Numa marcação desmarcada a tempo', feito: true });
   } else if (s.estado && s.estado !== 'nao_pedido') {
-    passos.push({ nome: 'Sinal pedido', quando: quando(s.pedidoEm), feito: Boolean(s.pedidoEm) });
+    passos.push({ nome: 'Adiantamento pedido', quando: quando(s.pedidoEm), feito: Boolean(s.pedidoEm) });
     if (s.estado === 'devolvido') {
-      passos.push({ nome: 'Sinal devolvido', quando: quando(s.recebidoEm), feito: true });
+      passos.push({ nome: 'Adiantamento devolvido', quando: quando(s.recebidoEm), feito: true });
     } else {
       passos.push({
-        nome: 'Sinal recebido',
+        nome: 'Adiantamento recebido',
         quando: s.recebidoEm ? quando(s.recebidoEm) : 'À espera do MB WAY',
         feito: s.estado === 'recebido',
       });
@@ -262,7 +283,8 @@ export function linhaDoTempo(marcacao, agora = new Date()) {
   }
 
   const l = m.lembrete ?? {};
-  passos.push({ nome: 'Lembrada', quando: l.enviadoEm ? quando(l.enviadoEm) : 'Na véspera', feito: Boolean(l.enviadoEm) });
+  passos.push({ nome: 'Lembrada', quando: l.enviadoEm ? quando(l.enviadoEm) : 'Uns dias antes', feito: Boolean(l.enviadoEm) });
+  if (l.segundoEm) passos.push({ nome: 'Lembrada outra vez', quando: quando(l.segundoEm), feito: true });
   passos.push({ nome: 'Confirmou', quando: l.confirmadoEm ? quando(l.confirmadoEm) : 'À espera do SIM', feito: Boolean(l.confirmadoEm) });
 
   if (m.resultado) {
@@ -357,7 +379,7 @@ export const DURACOES = Object.freeze(Array.from({ length: 16 }, (_, i) => (i + 
 export function validarEspaco({ nome, cidade, whatsapp, mbway }) {
   const erros = {};
   const valores = { nome: String(nome ?? '').trim(), cidade: String(cidade ?? '').trim(), whatsapp: '', mbway: '' };
-  if (!valores.nome) erros.nome = 'Escreva o nome do espaço, como aparece para as clientes.';
+  if (!valores.nome) erros.nome = 'Escreva o nome do espaço, como o conhecem.';
   else if (valores.nome.length > 80) erros.nome = 'O nome é comprido demais.';
   if (valores.cidade.length > 60) erros.cidade = 'A cidade é comprida demais.';
   for (const campo of ['whatsapp', 'mbway']) {
@@ -515,12 +537,36 @@ export function servicoEmUso(doc, servicoId) {
   return doc.marcacoes.some((m) => m.servicoId === servicoId) || doc.perdas.some((p) => p.servicoId === servicoId);
 }
 
-/** Hora proposta para uma nova marcação, a próxima hora certa se for hoje, senão 10h00. */
-export function horaProposta(dia, agora = new Date()) {
-  if (dia !== hoje(agora)) return '10:00';
-  const h = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Lisbon' }).format(paraData(agora)));
-  const proxima = Math.min(21, h + 1);
-  return `${String(proxima).padStart(2, '0')}:00`;
+/** A última hora que a folha propõe sozinha, 21h00, em minutos desde a meia-noite. */
+const ULTIMA_HORA_PROPOSTA = 21 * 60;
+/** Passo da procura, o mesmo do campo da hora (step 900). */
+const PASSO_DA_HORA = 15;
+
+/**
+ * Hora proposta para uma nova marcação, "HH:MM" para o campo da hora.
+ * Começa às 10h00, ou na próxima hora certa se o dia for hoje (nunca depois das 21h00).
+ * Com as marcações, avança de 15 em 15 minutos até à primeira hora em que o serviço cabe sem
+ * passar por cima de nenhuma marcação desse dia (as desmarcadas e libertadas não contam).
+ * Até às 21h00. Se não houver espaço, fica a primeira, e a folha avisa da sobreposição.
+ * @param {string} dia AAAA-MM-DD
+ * @param {Date|string} [agora]
+ * @param {{marcacoes?:object[], duracaoMin?:number, ignorarId?:string|null}} [opcoes]
+ *   ignorarId é a marcação que está a ser mudada, que não ocupa a sua própria hora.
+ * @returns {string}
+ */
+export function horaProposta(dia, agora = new Date(), { marcacoes = [], duracaoMin = 60, ignorarId = null } = {}) {
+  let inicio = 10 * 60;
+  if (dia === hoje(agora)) {
+    const h = Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Europe/Lisbon' }).format(paraData(agora)));
+    inicio = Math.min(21, h + 1) * 60;
+  }
+  const texto = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+  const doDiaEscolhido = doDia(marcacoes, dia);
+  if (!doDiaEscolhido.length) return texto(inicio);
+  for (let min = inicio; min <= ULTIMA_HORA_PROPOSTA; min += PASSO_DA_HORA) {
+    if (!marcacoesSobrepostas(doDiaEscolhido, dataDeLisboa(dia, min), duracaoMin, ignorarId).length) return texto(min);
+  }
+  return texto(inicio);
 }
 
 /* ---------------------------------------------------------
@@ -612,4 +658,99 @@ export function frequenciaDeFaltas(taxa) {
 /** Telemóvel com espaços que não partem, para "912 345 678" nunca ficar em duas linhas. */
 export function semPartir(texto) {
   return String(texto ?? '').replace(/ /g, ' ');
+}
+
+/**
+ * Um texto das mensagens pronto para o ecrã. MB WAY nunca se parte ao meio, e o hífen dos
+ * pronomes (devolvo-o, diga-me) não deixa o pronome sozinho no início da linha. Só para mostrar,
+ * o texto copiado ou enviado fica com espaços e hífenes normais.
+ */
+export function paraLer(texto) {
+  return String(texto ?? '')
+    .replace(/MB WAY/g, 'MB\u00a0WAY')
+    .replace(/(\p{L})-(o|a|os|as|lo|la|los|las|lhe|lhes|me|te|se|nos|vos)(?![\p{L}-])/gu, '$1\u2011$2');
+}
+
+/* ---------------------------------------------------------
+   Fila dos lembretes e agenda
+   --------------------------------------------------------- */
+
+/**
+ * Frase curta da fila, por dia da marcação, a mais próxima primeiro.
+ * "2 para amanhã e 4 para quarta".
+ * @param {{marcacao:object}[]} fila
+ * @param {Date|string} [agora]
+ */
+export function resumoDaFila(fila, agora = new Date()) {
+  const grupos = new Map();
+  for (const { marcacao } of fila) {
+    const dia = formatarDiaPerto(marcacao.inicio, agora);
+    grupos.set(dia, (grupos.get(dia) ?? 0) + 1);
+  }
+  const partes = [...grupos].map(([dia, n]) => `${n} para ${dia}`);
+  if (partes.length <= 1) return partes.join('');
+  return `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}`;
+}
+
+/**
+ * O próximo dia em que há lembretes para mandar, para o ecrã sem nada por fazer dizer
+ * "Os próximos lembretes saem na quarta". Null quando não há nenhum marcado.
+ */
+export function proximoDiaDeLembrar(marcacoes, regra, agora = new Date()) {
+  let menor = null;
+  for (const m of marcacoes) {
+    if (faseDoLembrete(m, regra, agora) !== 'cedo') continue;
+    const dia = diaDoPrimeiroLembrete(m, regra);
+    if (dia && (!menor || dia < menor)) menor = dia;
+  }
+  return menor;
+}
+
+/**
+ * Os dois estados do adiantamento por receber na etiqueta estreita da Agenda, da ficha e dos
+ * Adiantamentos. "Falta o adiantamento" e "Adiantamento atrasado" partiam em duas linhas a 360 px.
+ * "Falta pagar" e "Não pagou" cabiam, mas ao lado de "Gelinho, 24 €" liam-se como o serviço por
+ * pagar. Por isso a etiqueta fala do MB WAY, como "À espera do MB WAY" na linha do tempo, e do prazo,
+ * como "Passou o prazo do adiantamento" no Hoje. A palavra adiantamento fica no título da tarefa da
+ * ficha, no ecrã Adiantamentos e na linha do tempo, onde há espaço. MB WAY nunca parte ao meio.
+ */
+export const ESTADOS_DO_ADIANTAMENTO = Object.freeze({
+  porPagar: Object.freeze({ texto: 'Falta o MB\u00a0WAY', tom: 'espera' }),
+  atrasado: Object.freeze({ texto: 'Prazo passou', tom: 'fazer' }),
+});
+
+/**
+ * Estado de uma marcação numa linha da agenda (e na ficha), em palavras curtas, com o tom para a cor.
+ * O resultado manda. Sem resultado, o adiantamento por receber vem antes do lembrete, porque sem ele
+ * a hora pode cair. Depois conta o lembrete. As palavras cabem numa etiqueta estreita, as compridas
+ * ficam para a ficha ("Desmarcou tarde" aqui, "Desmarcou em cima da hora" na linha do tempo).
+ * @returns {{texto:string, tom:'bom'|'mau'|'neutro'|'espera'|'fazer'}}
+ */
+export function estadoNaAgenda(marcacao, regra, agora = new Date()) {
+  const r = marcacao.resultado;
+  if (r === 'veio') return { texto: 'Veio', tom: 'neutro' };
+  if (r === 'faltou') return { texto: 'Faltou', tom: 'mau' };
+  if (r === 'desmarcou_tarde') return { texto: 'Desmarcou tarde', tom: 'mau' };
+  if (r) return { texto: TEXTO_RESULTADO[r], tom: 'neutro' };
+  const fase = faseDoLembrete(marcacao, regra, agora);
+  // Durante a marcação ainda não se pergunta, como no Hoje, que só a põe em Veio ou faltou? no fim.
+  if (fase === 'fechada' && fimDaMarcacao(marcacao).getTime() > paraData(agora).getTime()) return { texto: 'Agora', tom: 'espera' };
+  if (fase === 'fechada') return { texto: 'Veio ou faltou?', tom: 'fazer' };
+  if (marcacao.sinal?.estado === 'pedido') {
+    return { ...(sinalAtrasado(marcacao, regra, agora) ? ESTADOS_DO_ADIANTAMENTO.atrasado : ESTADOS_DO_ADIANTAMENTO.porPagar) };
+  }
+  if (fase === 'confirmou') return { texto: 'Confirmou', tom: 'bom' };
+  if (fase === 'a_espera') return { texto: 'À espera', tom: 'espera' };
+  if (fase === 'segundo') return { texto: 'Sem resposta', tom: 'fazer' };
+  if (fase === 'primeiro') return { texto: 'Lembrar hoje', tom: 'fazer' };
+  if (fase === 'cedo') return { texto: `Lembrar ${diaDoLembrete(diaDoPrimeiroLembrete(marcacao, regra), agora)}`, tom: 'neutro' };
+  // Marcada na véspera ou no próprio dia não leva lembrete. Diz quando foi, que é o porquê.
+  const marcada = marcacao.criadaEm ? formatarDiaPerto(marcacao.criadaEm, agora) : null;
+  if (marcada === 'hoje' || marcada === 'ontem') return { texto: `Marcada ${marcada}`, tom: 'neutro' };
+  return { texto: 'Marcada há pouco', tom: 'neutro' };
+}
+
+/** "amanhã", "quarta" ou "dia 15", curto para caber na etiqueta. A semana à vista já diz o mês. */
+function diaDoLembrete(dia, agora) {
+  return diasEntre(hoje(agora), dia) < 7 ? formatarDiaPerto(dia, agora) : `dia ${Number(dia.slice(8))}`;
 }

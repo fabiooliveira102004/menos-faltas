@@ -288,7 +288,32 @@ export function formatarDiaRelativo(valor, agora = new Date()) {
 }
 
 /**
- * Prazo do sinal para a mensagem, "hoje às 21h00", "amanhã às 13h00"
+ * O dia numa palavra curta para listas, "hoje", "amanhã", "quarta" (até seis dias à frente)
+ * ou "15 de dezembro". Nunca "quarta-feira, 9 de dezembro", que não cabe numa linha.
+ */
+export function formatarDiaPerto(valor, agora = new Date()) {
+  const dif = diasEntre(diaLisboa(agora), diaLisboa(valor));
+  if (dif === 0) return 'hoje';
+  if (dif === 1) return 'amanhã';
+  if (dif === -1) return 'ontem';
+  if (dif > 1 && dif < 7) return DIAS_DA_SEMANA[diaDaSemana(valor)].replace('-feira', '');
+  return formatarDiaCurto(valor);
+}
+
+/** Dia da semana de um dia em Lisboa, 0 ao domingo, 6 ao sábado. */
+export function diaDaSemana(valor) {
+  const [a, m, d] = diaLisboa(valor).split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, d)).getUTCDay();
+}
+
+/** Os sete dias da semana (de segunda a domingo) que contém o dia dado. */
+export function diasDaSemana(dia) {
+  const segunda = somarDias(dia, -((diaDaSemana(dia) + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => somarDias(segunda, i));
+}
+
+/**
+ * Prazo do adiantamento para a mensagem, "hoje às 21h00", "amanhã às 13h00"
  * ou "terça-feira, 8 de dezembro, às 13h00".
  */
 export function formatarPrazo(prazo, agora = new Date()) {
@@ -301,7 +326,7 @@ export function formatarPrazo(prazo, agora = new Date()) {
 
 /**
  * Tempo que falta até um momento, em texto curto. "faltam 3 h", "faltam 40 min",
- * "passou há 2 h". Para a lista de Sinais.
+ * "passou há 2 h". Para a lista dos Adiantamentos.
  */
 export function formatarTempoAte(momento, agora = new Date()) {
   const min = Math.round((paraData(momento).getTime() - paraData(agora).getTime()) / 60000);

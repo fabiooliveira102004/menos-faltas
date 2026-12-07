@@ -4,7 +4,7 @@
 // Os ficheiros saem da cache e atualizam-se por trás. Para obrigar a uma cache nova
 // (por exemplo depois de tirar ficheiros), mude VERSAO, e as caches antigas apagam-se sozinhas.
 
-const VERSAO = 'menos-faltas-app-v3';
+const VERSAO = 'menos-faltas-app-v10';
 const PREFIXO = 'menos-faltas-app-';
 
 // Tudo o que a app precisa para abrir sem rede. Caminhos relativos a esta pasta.
@@ -17,6 +17,8 @@ const FICHEIROS = [
   '../estilos/base.css',
   '../estilos/componentes.css',
   '../estilos/movimento.css',
+  '../estilos/quadro.css',
+  '../fontes/archivo-latin-wdth-normal.woff2',
   '../estilos/movimento.js',
   '../icones/icones.svg',
   '../icones/simbolo.svg',
@@ -30,6 +32,8 @@ const FICHEIROS = [
   '../js/nucleo/datas.js',
   '../js/nucleo/contas.js',
   '../js/nucleo/regra.js',
+  '../js/nucleo/lembretes.js',
+  '../js/nucleo/tipos.js',
   '../js/nucleo/mensagens.js',
   '../js/nucleo/resumo.js',
   '../js/nucleo/armazenamento.js',
@@ -40,12 +44,14 @@ const FICHEIROS = [
   '../js/app/dom.js',
   '../js/app/folhas.js',
   '../js/app/acoes.js',
+  '../js/app/vibrar.js',
   '../js/app/nova.js',
   '../js/app/demo.js',
   '../js/app/app.js',
   '../js/app/ecras/comum.js',
   '../js/app/ecras/hoje.js',
-  '../js/app/ecras/amanha.js',
+  '../js/app/ecras/agenda.js',
+  '../js/app/palhetas.js',
   '../js/app/ecras/sinais.js',
   '../js/app/ecras/numeros.js',
   '../js/app/ecras/ficha.js',

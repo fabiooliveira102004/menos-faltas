@@ -1,18 +1,122 @@
 /*
   Autor Fábio Daniel Araújo Oliveira.
-  Movimento do Menos Faltas. Ecrãs a deslizar, folha com mola, números a entrar,
-  vistos que se desenham, listas em escada, barras a crescer, toasts e a abertura
-  com o símbolo a formar-se. Só transform e opacity, mais o traço dos SVG a
-  desenhar-se. Tudo fica desligado com prefers-reduced-motion, porque as durações
-  vêm dos tokens e lá passam a 1 ms.
+  Movimento do Menos Faltas. A resposta ao toque em tudo o que se toca, as trocas de ecrã (o
+  separador em fade through, os subecrãs em eixo partilhado e a linha que cresce até à ficha),
+  folha com mola, números a entrar, vistos que se desenham, listas em escada, barras a crescer,
+  avisos com Desfazer, o menu e a abertura com o símbolo. Só transform e opacity (ou View
+  Transitions), mais o traço dos SVG a desenhar-se. Generoso no que é raro, seco no que se
+  repete. Com menos movimento as durações caem para 1 ms nos tokens, e deslizes, escalas e
+  ressaltos passam a desvanecimentos curtos (fim deste ficheiro).
   As animações de entrada usam fill-mode backwards, para não prenderem o transform
-  depois de acabarem (o :active dos botões e cartões continua a funcionar).
+  depois de acabarem (o :active dos botões e das escolhas continua a funcionar).
 */
 
 /* =========================================================
-   Ecrãs a deslizar
-   Com View Transitions (trocarEcra em movimento.js) ou, sem elas,
-   com as classes ecra--entra-frente e ecra--entra-tras.
+   Resposta ao toque
+   Muda no pousar do dedo (--dur-premir, curva padrão) e volta quando o dedo sai
+   (--dur-soltar). A ação continua a correr no click. Os botões e as escolhas (também as da
+   grelha e as dos serviços) encolhem para 0,97. As linhas (Agenda, Hoje, faltas, serviços,
+   listas e sugestões), os itens do menu, os dias da semana, os separadores e os botões de
+   ícone ganham uma película de tinta a 6 %, por baixo do texto. Nunca as duas coisas juntas.
+   Os outros ficheiros da app não põem fundo nem escala num :active, tirando a bola do
+   interruptor e o cartão de marcação, que só a amostra do sistema de desenho ainda mostra.
+   A montra tem os seus, em montra.css.
+   O ouvinte de touchstart vazio que faz o :active aparecer no iPhone está em app.js.
+   ========================================================= */
+
+/* Sem o atraso do duplo toque para ampliar. :where não pesa, a pega das folhas fica com o seu. */
+:where(a[href], button, label, summary, input, select, textarea, [role="button"]) {
+  touch-action: manipulation;
+}
+
+/* Botões e escolhas encolhem. A volta vem da transição de cada um (componentes.css). */
+.botao:active:not(:disabled, [aria-disabled="true"]),
+.escolha:active {
+  transform: scale(0.97);
+  transition-duration: var(--dur-premir);
+}
+
+/* A película. Uma camada da cor da tinta por baixo do conteúdo, que só mexe na opacidade.
+   :where não pesa, para as regras de baixo (e um position de outro sítio) mandarem. */
+:where(.agenda-linha__abrir, .tarefa, .semana__dia:not(.semana__dia--escolhido), .menu__item,
+  .toast__acao, .botao-icone, .separador, .lista__linha, button.falta-linha, .servico-linha,
+  .sugestao) {
+  position: relative;
+  isolation: isolate;
+}
+
+:where(.agenda-linha__abrir, .tarefa, .semana__dia:not(.semana__dia--escolhido), .menu__item,
+  .toast__acao, .botao-icone, .separador, .lista__linha, button.falta-linha, .servico-linha,
+  .sugestao)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--pelicula, var(--cor-tinta));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-soltar) var(--curva-padrao);
+}
+
+:where(.agenda-linha__abrir, .semana__dia:not(.semana__dia--escolhido), .menu__item, .toast__acao,
+  .botao-icone, .separador, .lista__linha, button.falta-linha, .servico-linha, .sugestao):active::before,
+.tarefa:has(> .tarefa__abrir:active)::before {
+  opacity: var(--pelicula-forca, 0.06);
+  transition-duration: var(--dur-premir);
+}
+
+/* As linhas da Agenda, do Hoje, das faltas e dos serviços escurecem à largura do ecrã, como
+   numa lista do telemóvel. As das listas em cartão e das sugestões ficam dentro do cartão. */
+.agenda-linha__abrir::before,
+.tarefa::before,
+button.falta-linha::before,
+.servico-linha::before {
+  inset: 0 calc(var(--margem-ecra) * -1);
+}
+
+/* A arrastar o dia para o lado, a linha onde o dedo pousou não fica premida. */
+.agenda-dia--a-arrastar .agenda-linha__abrir::before {
+  opacity: 0;
+}
+
+/* No quadro escuro do Hoje a película é clara e chega às bordas do quadro. */
+.tarefas--painel .tarefa {
+  --pelicula: var(--cor-quadro-tinta);
+  --pelicula-forca: 0.08;
+}
+
+.tarefas--painel .tarefa::before {
+  inset: 0 calc(var(--esp-3) * -1);
+}
+
+/* O separador escurece numa caixa redonda à volta do ícone e do nome. */
+.separador::before {
+  inset: var(--esp-1) var(--esp-3);
+  border-radius: var(--raio-2);
+}
+
+/* Ligações de texto e o abrir e fechar de uma secção esmaecem um pouco. */
+:is(.grupo__ligacao, .cabecalho__ligacao, .faixa-demo__acao, .sinais-linha__nome, .aviso a,
+  summary) {
+  transition:
+    opacity var(--dur-soltar) var(--curva-padrao),
+    text-decoration-color var(--dur-rapida) var(--curva-padrao);
+}
+
+:is(.grupo__ligacao, .cabecalho__ligacao, .faixa-demo__acao, .sinais-linha__nome, .aviso a,
+  summary):active {
+  opacity: 0.6;
+  transition-duration: var(--dur-premir);
+}
+
+/* =========================================================
+   Trocas de ecrã
+   trocarEcra (movimento.js) muda o ecrã dentro de uma View Transition e põe a direção em
+   html[data-direcao]. Nas trocas entre ecrãs anima-se a fotografia da janela (root), que é o
+   que a dona está a ver, rolado onde estava. O ecrã atual só leva nome (ecra) nas trocas
+   dentro do mesmo ecrã (mesmo, e os dias da Agenda em quadro.css).
+   Sem View Transitions, entram as classes ecra--entra-frente, -tras e -lado.
    ========================================================= */
 .ecra-atual {
   view-transition-name: ecra;
@@ -22,86 +126,363 @@
   view-transition-name: barra-baixo;
 }
 
+/* Nas trocas dentro do mesmo ecrã (os dias da Agenda, em quadro.css), a caixa do ecrã
+   ajusta-se à altura nova no tempo de um ecrã. */
 ::view-transition-group(ecra) {
   animation-duration: var(--dur-ecra);
   animation-timing-function: var(--curva-saida);
 }
 
-::view-transition-old(ecra) {
-  animation: ecra-sai-esquerda var(--dur-saida) var(--curva-entrada) both;
+/* Os nomes que os ecrãs dão às linhas e aos grupos só servem no mesmo ecrã depois de um toque.
+   Numa troca de ecrã tudo sai e entra com a janela, menos a linha que leva à ficha (data-par). */
+html:is([data-direcao="frente"], [data-direcao="tras"], [data-direcao="lado"]) .ecra-atual,
+html:is([data-direcao="frente"], [data-direcao="tras"], [data-direcao="lado"]) .ecra-atual *:not([data-par]) {
+  view-transition-name: none !important;
 }
 
-::view-transition-new(ecra) {
-  animation: ecra-entra-direita var(--dur-ecra) var(--curva-saida) both;
+/* Durante uma View Transition o browser entrega os toques ao html, e não ao ecrã novo. Por isso
+   trocarEcra (movimento.js) acaba a troca entre ecrãs ou de dia no pousar do dedo, e o toque
+   cai no ecrã novo, que já está no sítio. A dona nunca espera pelo fim do movimento para tocar
+   outra vez. A troca do mesmo ecrã, mais abaixo, fica de fora de propósito. */
+
+/* Troca de separador, em fade through. O ecrã velho apaga-se no primeiro terço e o novo
+   aparece a seguir, sem deslizar. 250 ms ao todo. */
+html[data-direcao="lado"]::view-transition-old(root) {
+  animation: desvanecer-sai calc(var(--dur-troca) * 0.35) var(--curva-entrada) both;
 }
 
-html[data-direcao="tras"]::view-transition-old(ecra) {
-  animation-name: ecra-sai-direita;
+html[data-direcao="lado"]::view-transition-new(root) {
+  animation: desvanecer-entra calc(var(--dur-troca) * 0.7) var(--curva-saida) calc(var(--dur-troca) * 0.3) both;
 }
 
-html[data-direcao="tras"]::view-transition-new(ecra) {
-  animation-name: ecra-entra-esquerda;
+/* Entrar num subecrã, em eixo partilhado. O velho vai 30 px para a esquerda e apaga-se no
+   primeiro terço, o novo chega da direita e aparece a seguir. 300 ms, a desacelerar. */
+html[data-direcao="frente"]::view-transition-old(root) {
+  animation:
+    eixo-para-esquerda var(--dur-ecra) var(--curva-saida) both,
+    desvanecer-sai calc(var(--dur-ecra) * 0.3) var(--curva-entrada) both;
 }
 
-/* Entre separadores da barra, só um cruzamento curto, sem deslizar. */
-html[data-direcao="lado"]::view-transition-old(ecra) {
-  animation: desvanecer-sai var(--dur-rapida) var(--curva-padrao) both;
+html[data-direcao="frente"]::view-transition-new(root) {
+  animation:
+    eixo-da-direita var(--dur-ecra) var(--curva-saida) both,
+    desvanecer-entra calc(var(--dur-ecra) * 0.7) var(--curva-saida) calc(var(--dur-ecra) * 0.3) both;
 }
 
-html[data-direcao="lado"]::view-transition-new(ecra) {
-  animation: ecra-sobe var(--dur-ecra) var(--curva-saida) both;
+/* Voltar, ao contrário e mais curto. O subecrã sai para a direita a acelerar, o ecrã de onde
+   se veio chega da esquerda e assenta. 250 ms. */
+html[data-direcao="tras"]::view-transition-old(root) {
+  animation:
+    eixo-para-direita var(--dur-voltar) var(--curva-entrada) both,
+    desvanecer-sai calc(var(--dur-voltar) * 0.3) var(--curva-entrada) both;
 }
 
-.ecra--entra-frente { animation: ecra-entra-direita var(--dur-ecra) var(--curva-saida) backwards; }
-.ecra--entra-tras { animation: ecra-entra-esquerda var(--dur-ecra) var(--curva-saida) backwards; }
-.ecra--entra-lado { animation: ecra-sobe var(--dur-ecra) var(--curva-saida) backwards; }
-
-@keyframes ecra-entra-direita {
-  from { opacity: 0; transform: translateX(40px); }
+html[data-direcao="tras"]::view-transition-new(root) {
+  animation:
+    eixo-da-esquerda var(--dur-voltar) var(--curva-padrao) both,
+    desvanecer-entra calc(var(--dur-voltar) * 0.7) var(--curva-saida) calc(var(--dur-voltar) * 0.3) both;
 }
 
-@keyframes ecra-entra-esquerda {
-  from { opacity: 0; transform: translateX(-40px); }
+/* A barra de baixo é a mesma em todos os ecrãs. Vê-se só a barra viva, com o traço verde a
+   deslizar na mola, e nunca a fotografia velha cruzada com a nova (dois traços verdes). */
+::view-transition-old(barra-baixo) {
+  animation: none;
+  opacity: 0;
 }
 
-@keyframes ecra-sai-esquerda {
-  to { opacity: 0; transform: translateX(-24px); }
+::view-transition-group(barra-baixo),
+::view-transition-new(barra-baixo) {
+  animation: none;
 }
 
-@keyframes ecra-sai-direita {
-  to { opacity: 0; transform: translateX(24px); }
+/* A faixa da demonstração e o toast também ficam por cima e quietos. O ecrã que sai passa por
+   baixo da faixa, e o Desfazer não pisca a meio de uma troca. */
+.faixa-demo {
+  view-transition-name: faixa-demo;
 }
 
-@keyframes ecra-sobe {
-  from { opacity: 0; transform: translateY(10px); }
+#zona-toast > .toast:not(.a-sair) {
+  view-transition-name: toast;
+}
+
+::view-transition-old(faixa-demo),
+::view-transition-old(toast) {
+  animation: none;
+  opacity: 0;
+}
+
+::view-transition-group(faixa-demo),
+::view-transition-new(faixa-demo),
+::view-transition-group(toast),
+::view-transition-new(toast) {
+  animation: none;
+}
+
+/* =========================================================
+   A linha que cresce até à ficha (container transform)
+   Ao tocar numa linha que abre a ficha, app.js guarda a linha e trocarEcra marca-a com
+   data-par antes da fotografia. No ecrã novo a marca passa para o topo da ficha
+   ([data-topo-ficha] em ficha.js) e a linha sobe e cresce até lá, 300 ms a desacelerar.
+   O resto do ecrã velho apaga-se e o da ficha aparece no sítio, sem deslizar. Ao voltar, o
+   topo regressa ao lugar da linha em 250 ms, se a linha estiver à vista.
+   html[data-par="par"] quando há as duas pontas, "so-velho" quando falta a de chegada
+   (a linha ficou fora do ecrã, ou a marcação já não existe). Aí a troca é a de sempre.
+   ========================================================= */
+html[data-par] .ecra-atual [data-par] {
+  view-transition-name: par !important;
+}
+
+html[data-par="par"]::view-transition-old(root) {
+  animation: desvanecer-sai calc(var(--dur-ecra) * 0.25) var(--curva-padrao) both;
+}
+
+html[data-par="par"]::view-transition-new(root) {
+  animation: desvanecer-entra calc(var(--dur-ecra) * 0.6) var(--curva-saida) calc(var(--dur-ecra) * 0.25) both;
+}
+
+html[data-par="par"]::view-transition-group(par) {
+  animation-duration: var(--dur-ecra);
+  animation-timing-function: var(--curva-saida);
+}
+
+/* A caixa que viaja é opaca quando a linha vem do chão claro (Agenda, À espera de resposta,
+   Adiantamentos, Veio ou faltou?, a agenda do Hoje). Sem isto, o nome e a etiqueta da linha
+   liam-se por cima do texto do ecrã que aparece ou se apaga. Vale nos dois sentidos. As linhas
+   do quadro escuro do Hoje viajam sem fundo (app.js só pede o fundo para as outras). */
+html[data-par="par"][data-par-fundo]::view-transition-group(par) {
+  overflow: clip;
+  background: var(--cor-fundo);
+}
+
+/* A linha apaga-se depressa e o topo da ficha aparece no lugar dela, dentro da mesma caixa. */
+html[data-par="par"]::view-transition-old(par) {
+  animation: desvanecer-sai calc(var(--dur-ecra) * 0.3) var(--curva-padrao) both;
+}
+
+html[data-par="par"]::view-transition-new(par) {
+  animation: desvanecer-entra calc(var(--dur-ecra) * 0.6) var(--curva-saida) calc(var(--dur-ecra) * 0.2) both;
+}
+
+/* A voltar, 250 ms. A ficha sai com a curva de saída (--curva-entrada, a acelerar) e apaga-se
+   no primeiro quarto. A caixa regressa à linha com a curva padrão, que chega cedo e assenta,
+   para o ecrã de onde se veio aparecer à volta dela já no sítio. */
+html[data-par="par"][data-direcao="tras"]::view-transition-old(root) {
+  animation: desvanecer-sai calc(var(--dur-voltar) * 0.25) var(--curva-entrada) both;
+}
+
+html[data-par="par"][data-direcao="tras"]::view-transition-new(root) {
+  animation: desvanecer-entra calc(var(--dur-voltar) * 0.6) var(--curva-saida) calc(var(--dur-voltar) * 0.3) both;
+}
+
+html[data-par="par"][data-direcao="tras"]::view-transition-group(par) {
+  animation-duration: var(--dur-voltar);
+  animation-timing-function: var(--curva-padrao);
+}
+
+html[data-par="par"][data-direcao="tras"]::view-transition-old(par) {
+  animation: desvanecer-sai calc(var(--dur-voltar) * 0.3) var(--curva-entrada) both;
+}
+
+html[data-par="par"][data-direcao="tras"]::view-transition-new(par) {
+  animation: desvanecer-entra calc(var(--dur-voltar) * 0.6) var(--curva-saida) calc(var(--dur-voltar) * 0.2) both;
+}
+
+/* Só a ponta de partida. Sai com o ecrã velho, para o mesmo lado. */
+html[data-par="so-velho"]::view-transition-group(par) {
+  animation: none;
+}
+
+html[data-par="so-velho"][data-direcao="frente"]::view-transition-old(par) {
+  animation:
+    eixo-para-esquerda var(--dur-ecra) var(--curva-saida) both,
+    desvanecer-sai calc(var(--dur-ecra) * 0.3) var(--curva-entrada) both;
+}
+
+html[data-par="so-velho"][data-direcao="tras"]::view-transition-old(par) {
+  animation:
+    eixo-para-direita var(--dur-voltar) var(--curva-entrada) both,
+    desvanecer-sai calc(var(--dur-voltar) * 0.3) var(--curva-entrada) both;
+}
+
+/* =========================================================
+   O mesmo ecrã depois de um toque (Confirmou, Recebi, Veio, Faltou, Desmarcou)
+   desenharAgora em app.js redesenha dentro de uma View Transition com
+   html[data-direcao="mesmo"]. O ecrã fica quieto, a linha que sai desvanece e
+   desliza um pouco para a esquerda em 150 ms, e as linhas e os grupos de baixo
+   sobem para o lugar dela em 200 ms com a curva padrão, sem passar do sítio.
+   É a ação mais repetida do dia, por isso é seca e acaba aos 250 ms.
+   Os nomes vêm dos ecrãs (t-grupo-id nas linhas, g-grupo nos grupos).
+   ========================================================= */
+html[data-direcao="mesmo"]::view-transition-old(root),
+html[data-direcao="mesmo"]::view-transition-old(ecra) {
+  animation: none;
+  opacity: 0;
+}
+
+html[data-direcao="mesmo"]::view-transition-new(root),
+html[data-direcao="mesmo"]::view-transition-new(ecra),
+html[data-direcao="mesmo"]::view-transition-group(root),
+html[data-direcao="mesmo"]::view-transition-group(ecra) {
+  animation: none;
+}
+
+html[data-direcao="mesmo"]::view-transition-group(*) {
+  animation-duration: var(--dur-fila);
+  animation-timing-function: var(--curva-padrao);
+  animation-delay: var(--atraso-subir);
+}
+
+/* A linha (ou o grupo inteiro) que deixou de existir. */
+html[data-direcao="mesmo"]::view-transition-old(*):only-child {
+  animation: linha-sai var(--dur-fila-sai) var(--curva-padrao) both;
+}
+
+/* Uma linha que aparece de novo, por exemplo depois de Desfazer. */
+html[data-direcao="mesmo"]::view-transition-new(*):only-child {
+  animation: linha-entra var(--dur-fila) var(--curva-saida) var(--atraso-subir) both;
+}
+
+/* Durante a troca, um segundo toque não cai no botão que está a subir para debaixo do dedo.
+   O browser entrega-o ao html e perde-se, por isso tudo acaba junto, aos 250 ms. */
+html[data-direcao="mesmo"] .ecra-atual {
+  pointer-events: none;
+}
+
+@keyframes linha-sai {
+  to { opacity: 0; transform: translateX(-16px); }
+}
+
+@keyframes linha-entra {
+  from { opacity: 0; transform: translateY(8px); }
+}
+
+.ecra--entra-frente {
+  animation:
+    eixo-da-direita var(--dur-ecra) var(--curva-saida) backwards,
+    desvanecer-entra calc(var(--dur-ecra) * 0.7) var(--curva-saida) calc(var(--dur-ecra) * 0.3) backwards;
+}
+
+.ecra--entra-tras {
+  animation:
+    eixo-da-esquerda var(--dur-voltar) var(--curva-padrao) backwards,
+    desvanecer-entra calc(var(--dur-voltar) * 0.7) var(--curva-saida) calc(var(--dur-voltar) * 0.3) backwards;
+}
+
+.ecra--entra-lado {
+  animation: desvanecer-entra calc(var(--dur-troca) * 0.7) var(--curva-saida) calc(var(--dur-troca) * 0.3) backwards;
+}
+
+@keyframes eixo-da-direita {
+  from { transform: translateX(30px); }
+}
+
+@keyframes eixo-da-esquerda {
+  from { transform: translateX(-30px); }
+}
+
+@keyframes eixo-para-esquerda {
+  to { transform: translateX(-30px); }
+}
+
+@keyframes eixo-para-direita {
+  to { transform: translateX(30px); }
+}
+
+@keyframes desvanecer-entra {
+  from { opacity: 0; }
 }
 
 @keyframes desvanecer-sai {
   to { opacity: 0; }
 }
 
+/* Ainda usado pelo aviso que aparece (.aviso.a-entrar). */
+@keyframes ecra-sobe {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
 /* =========================================================
-   Folha que sobe, com mola
+   Folha que sobe
+   Sobe em 300 ms com a curva que desacelera e desce em 200 ms com a que acelera, sem
+   ressalto. Nos tokens a que desacelera chama-se --curva-saida (o ease-out do CSS) e a que
+   acelera --curva-entrada (o ease-in). O véu escurece e clareia com a folha.
+   Arrastada, segue o dedo e a mola ligeira faz-se em folhas.js, que também liga as classes.
+   assente     depois do primeiro arrasto, para a entrada nunca voltar a correr
+   a-arrastar  enquanto o dedo a segura, o véu segue --folha-veu
+   a-sair      já fechada (deixou de ser modal) e ainda a descer por cima da página
+   a-fechar    a descida de 200 ms, a partir de --arrasto
+   O véu da folha que sai é uma caixa à parte (.folha__veu), porque o ::backdrop só existe
+   enquanto a folha está aberta.
    ========================================================= */
+
+/* Não passa aos filhos, para o arrasto não obrigar o formulário todo a recalcular o estilo.
+   O ::backdrop pede-o à folha com inherit. */
+@property --folha-veu {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+dialog.folha {
+  --folha-sobe: 300ms;
+}
+
 dialog.folha[open] {
-  animation: folha-sobe var(--dur-mola) var(--curva-mola) backwards;
+  animation: folha-sobe var(--folha-sobe) var(--curva-saida) backwards;
+}
+
+dialog.folha::backdrop {
+  --folha-veu: inherit;
+  opacity: var(--folha-veu);
+  transition: opacity var(--dur-media) var(--curva-saida);
 }
 
 dialog.folha[open]::backdrop {
-  animation: veu-aparece var(--dur-lenta) var(--curva-saida) backwards;
+  animation: veu-aparece var(--folha-sobe) var(--curva-saida) backwards;
+}
+
+dialog.folha.assente,
+dialog.folha.assente::backdrop {
+  animation: none;
+}
+
+dialog.folha.a-arrastar {
+  will-change: transform;
+}
+
+dialog.folha.a-arrastar::backdrop {
+  transition: none;
 }
 
 dialog.folha.a-fechar {
   animation: folha-desce var(--dur-saida) var(--curva-entrada) forwards;
 }
 
-dialog.folha.a-fechar::backdrop {
+dialog.folha.a-fechar::backdrop,
+.folha__veu {
   animation: veu-desaparece var(--dur-saida) var(--curva-entrada) forwards;
 }
 
-/* Depois de arrastar sem fechar, a folha volta ao sítio com a mola. */
-dialog.folha.a-voltar {
-  transition: transform var(--dur-mola) var(--curva-mola);
+/* Numa troca de ecrã logo a seguir (Apagar e voltar à Agenda), a folha e o véu que saem
+   continuam vivos por cima e não ficam a fantasma na fotografia do ecrã velho. */
+dialog.folha.a-sair {
+  view-transition-name: folha-a-sair;
+}
+
+.folha__veu {
+  view-transition-name: folha-veu-a-sair;
+}
+
+::view-transition-old(folha-a-sair),
+::view-transition-old(folha-veu-a-sair) {
+  display: none;
+}
+
+::view-transition-group(folha-a-sair),
+::view-transition-group(folha-veu-a-sair),
+::view-transition-new(folha-a-sair),
+::view-transition-new(folha-veu-a-sair) {
+  animation: none;
 }
 
 @keyframes folha-sobe {
@@ -119,6 +500,35 @@ dialog.folha.a-voltar {
 
 @keyframes veu-desaparece {
   to { opacity: 0; }
+}
+
+@keyframes folha-aparece {
+  from { opacity: 0; }
+}
+
+@keyframes folha-desaparece {
+  to { opacity: 0; }
+}
+
+/* Menos movimento. A folha não desliza, aparece e desaparece em 150 ms onde estiver, e o véu
+   acompanha. O arrasto continua a seguir o dedo. As durações vão com !important porque o
+   base.css põe todas a 1 ms dessa maneira, e um desvanecimento curto não incomoda ninguém. */
+@media (prefers-reduced-motion: reduce) {
+  dialog.folha[open] {
+    animation-name: folha-aparece;
+    animation-duration: 150ms !important;
+  }
+
+  dialog.folha.a-fechar {
+    animation-name: folha-desaparece;
+    animation-duration: 150ms !important;
+  }
+
+  dialog.folha[open]::backdrop,
+  dialog.folha.a-fechar::backdrop,
+  .folha__veu {
+    animation-duration: 150ms !important;
+  }
 }
 
 /* =========================================================
@@ -249,23 +659,54 @@ dialog.folha.a-voltar {
   animation: saltar var(--dur-mola) var(--curva-mola);
 }
 
-/* Toast a entrar e a sair. O centrar usa translate, o movimento usa transform. */
+/* Aviso com Desfazer. Entra em 150 ms, sobe 8 px e aparece, sem mola. Sai em 75 ms, só a
+   apagar-se, para não ficar a meio do caminho do toque seguinte. O centrar usa translate,
+   o movimento usa transform. */
 .toast {
-  animation: toast-entra var(--dur-mola) var(--curva-mola) backwards;
+  animation: aviso-entra var(--dur-aviso-entra) var(--curva-saida) backwards;
+}
+
+/* Em cima (para não tapar o Lembrar do quadro), entra a descer os mesmos 8 px. */
+.toast--em-cima {
+  animation-name: aviso-desce;
 }
 
 .toast.a-sair {
-  animation: toast-sai var(--dur-saida) var(--curva-entrada) forwards;
+  animation: aviso-sai var(--dur-aviso-sai) var(--curva-entrada) forwards;
 }
 
-/* Menu do cabeçalho a abrir, a partir do canto de cima. */
-.menu:popover-open {
+@keyframes aviso-entra {
+  from { transform: translateY(8px); opacity: 0; }
+}
+
+@keyframes aviso-desce {
+  from { transform: translateY(-8px); opacity: 0; }
+}
+
+@keyframes aviso-sai {
+  to { opacity: 0; }
+}
+
+/* Menu do cabeçalho a abrir a partir do canto de cima, em 150 ms, e a fechar só a apagar-se,
+   em 75 ms. O display e o overlay discretos deixam-no à vista até a saída acabar. */
+.menu {
   transform-origin: top right;
-  animation: menu-abre var(--dur-media) var(--curva-saida) backwards;
+  transition-property: opacity, display, overlay;
+  transition-duration: var(--dur-aviso-sai);
+  transition-timing-function: var(--curva-entrada);
+  transition-behavior: allow-discrete;
+}
+
+.menu[popover]:not(:popover-open) {
+  opacity: 0;
+}
+
+.menu:popover-open {
+  animation: menu-abre var(--dur-aviso-entra) var(--curva-saida) backwards;
 }
 
 @keyframes menu-abre {
-  from { opacity: 0; transform: scale(0.94) translateY(-4px); }
+  from { opacity: 0; transform: scale(0.96) translateY(-4px); }
 }
 
 /* Aviso que aparece. */
@@ -275,14 +716,6 @@ dialog.folha.a-voltar {
 
 @keyframes saltar {
   from { transform: scale(0.85); opacity: 0.4; }
-}
-
-@keyframes toast-entra {
-  from { transform: translateY(24px); opacity: 0; }
-}
-
-@keyframes toast-sai {
-  to { transform: translateY(16px); opacity: 0; }
 }
 
 /* =========================================================
@@ -358,13 +791,67 @@ dialog.folha.a-voltar {
 }
 
 /* =========================================================
-   Menos movimento. Sem deslizes, sem molas, sem cortinas.
+   Menos movimento. Sem deslizes, sem escalas, sem molas, sem cortinas.
+   Os tokens de duração já caem para 1 ms (tokens.css) e base.css corta tudo o que sobra.
+   As trocas de ecrã e o aviso passam a um desvanecimento de 150 ms (--dur-desvanecer),
+   com !important para passar a rede de base.css. A cor e a opacidade do toque ficam.
    ========================================================= */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation: none !important;
+  }
+
+  /* Troca de ecrã, de separador e abrir a ficha. Só a janela, a desvanecer no sítio. */
+  html:is([data-direcao="frente"], [data-direcao="tras"], [data-direcao="lado"])::view-transition-old(root) {
+    animation: desvanecer-sai var(--dur-desvanecer) var(--curva-padrao) both !important;
+    animation-duration: var(--dur-desvanecer) !important;
+  }
+
+  html:is([data-direcao="frente"], [data-direcao="tras"], [data-direcao="lado"])::view-transition-new(root) {
+    animation: desvanecer-entra var(--dur-desvanecer) var(--curva-padrao) both !important;
+    animation-duration: var(--dur-desvanecer) !important;
+  }
+
+  .ecra--entra-frente,
+  .ecra--entra-tras,
+  .ecra--entra-lado,
+  .ecra--entra-desvanece {
+    animation: desvanecer-entra var(--dur-desvanecer) var(--curva-padrao) backwards !important;
+    animation-duration: var(--dur-desvanecer) !important;
+  }
+
+  /* O aviso aparece sem subir. A sair vai logo (esperarAnimacao não espera com menos movimento). */
+  .toast {
+    animation: desvanecer-entra var(--dur-desvanecer) var(--curva-padrao) backwards !important;
+    animation-duration: var(--dur-desvanecer) !important;
+  }
+
+  /* Premir sem encolher. Os botões ganham a película em vez da escala. */
+  .botao:active:not(:disabled, [aria-disabled="true"]),
+  .escolha:active {
+    transform: none !important;
+  }
+
+  .botao {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .botao::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--cor-tinta);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .botao:active:not(:disabled, [aria-disabled="true"])::after {
+    opacity: 0.08;
   }
 
   .abertura {

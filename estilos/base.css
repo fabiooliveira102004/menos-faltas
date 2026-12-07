@@ -22,6 +22,21 @@ html {
   -webkit-tap-highlight-color: transparent;
   scroll-behavior: smooth;
   hanging-punctuation: first last;
+  /* O foco nunca fica escondido por baixo do que está preso em cima (a faixa da demonstração,
+     o cabeçalho dos subecrãs, a linha do dia na Agenda) nem por baixo da barra de baixo e do
+     toast. As alturas vêm de app.js, que as mede sempre que mudam. A da barra (--fundo-fixo)
+     já leva a zona segura do iPhone e cresce com a letra. Sem medida, vale a altura normal. */
+  scroll-padding-top: calc(var(--topo-fixo, 0px) + var(--altura-presa, 0px) + var(--esp-2));
+  scroll-padding-bottom: calc(var(--fundo-fixo, var(--altura-barra) + var(--seguro-baixo)) + var(--esp-2));
+}
+
+html.com-toast {
+  scroll-padding-bottom: calc(var(--fundo-fixo, var(--altura-barra) + var(--seguro-baixo)) + var(--altura-toast, 4.25rem) + var(--esp-2));
+}
+
+/* Com o toast em cima (para não tapar o Lembrar do quadro), o foco fica por baixo dele. */
+html.com-toast:has(.toast--em-cima) {
+  scroll-padding-top: calc(var(--topo-fixo, 0px) + var(--altura-presa, 0px) + var(--altura-toast, 4.25rem) + var(--esp-2));
 }
 
 body {
@@ -211,9 +226,25 @@ html {
   background: var(--cor-fundo);
 }
 
-/* Um ecrã da app. Deixa espaço em baixo para a barra e um respiro. */
+/* Um ecrã da app. O fim do conteúdo nunca fica por baixo da barra de baixo, nem da zona segura
+   do iPhone, e ainda sobra um respiro. Com um toast aberto, sobra também o lugar dele.
+   O que passa para o lado (o dia da Agenda a seguir o dedo) é cortado e nunca alarga a página.
+   No Chrome do Android uma página mais larga no começo de uma troca aborta a View Transition.
+   clip e nunca hidden, que faria do ecrã uma caixa com scroll e soltava a linha presa do dia. */
 .ecra {
-  padding: var(--esp-2) var(--margem-ecra) calc(var(--altura-barra) + var(--seguro-baixo) + var(--esp-6));
+  overflow-x: clip;
+  padding: var(--esp-2) var(--margem-ecra) calc(var(--fundo-fixo, var(--altura-barra) + var(--seguro-baixo)) + var(--esp-7));
+}
+
+.com-toast .ecra {
+  padding-bottom: calc(var(--fundo-fixo, var(--altura-barra) + var(--seguro-baixo)) + var(--altura-toast, 4.25rem) + var(--esp-4));
+}
+
+/* Com letra muito grande ou o telemóvel deitado, o que fica preso em cima passaria de um quarto
+   do ecrã. Aí rola com a página e só a faixa da demonstração fica presa (app.js põe a classe). */
+.topo-solto :is(.cabecalho--compacto, .agenda-dia__topo) {
+  position: relative;
+  top: auto;
 }
 
 /* Pilha vertical com espaço constante. Mude o espaço com --espaco. */
@@ -237,18 +268,21 @@ html {
 .linha--entre { justify-content: space-between; }
 .linha--fim { justify-content: flex-end; }
 
-/* Título de secção dentro de um ecrã, com mais espaço por cima do que por baixo. */
+/* Título de secção dentro de um ecrã, em tinta e mais forte do que o rótulo dos campos, com o
+   contador logo a seguir. Numa pilha fica com 32 px por cima, como os grupos do Hoje, e mais
+   perto do que vem a seguir. O quadro.css dá-lhe a letra do quadro, o filete de tinta por
+   baixo e o contador em palheta. */
 .seccao-titulo {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--esp-3);
-  margin-top: var(--esp-6);
-  margin-bottom: var(--esp-1);
-  font-size: var(--texto-menor);
-  font-weight: var(--peso-forte);
-  letter-spacing: 0;
-  color: var(--cor-tinta-2);
+  align-items: center;
+  gap: var(--esp-2);
+  margin-top: var(--esp-4);
+  margin-bottom: calc(var(--esp-1) * -1);
+  font-size: var(--texto-destaque);
+  font-weight: var(--peso-negrito);
+  line-height: 1.15;
+  letter-spacing: -0.005em;
+  color: var(--cor-tinta);
 }
 
 .seccao-titulo:first-child {
@@ -262,7 +296,9 @@ html {
 }
 
 /* ---------- Menos movimento ----------
-   Rede de segurança para qualquer animação que não use os tokens. */
+   Rede de segurança para qualquer animação que não use os tokens. Os desvanecimentos de
+   150 ms de movimento.css (trocas de ecrã e aviso) passam por ela de propósito, com
+   !important e um seletor mais forte. */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

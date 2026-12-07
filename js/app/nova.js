@@ -1,28 +1,30 @@
 // Autor: Fábio Daniel Araújo Oliveira
-// As folhas que mexem em marcações e faltas. Nova marcação (cliente, serviço, dia e hora,
+// As folhas que mexem em marcações e faltas. Nova marcação (quem marca, serviço, dia e hora,
 // a decisão do sinal em letra grande e a mensagem que vai sair), Registar falta,
 // Mudar dia e hora, e Desmarcou (a app vê pela regra se foi a tempo e propõe a resposta).
+// Quando a hora proposta muda sozinha, o valor novo chega a desvanecer, e os avisos que vão e
+// vêm (outra marcação à mesma hora, prazo curto) entram e saem como os erros dos campos.
 
 import {
   hoje, amanha, proximoSabado, dataDeLisboa, diaLisboa, horaLisboa, isoLisboa, formatarDiaCurto,
   formatarDia, formatarHora, formatarEuros, criarCliente, criarMarcacao, perdaRapida,
-  variaveisPorPreencher, preencher, linkWhatsApp, somarDias,
+  variaveisPorPreencher, preencher, linkWhatsApp,
   historicoCliente, resultadoDaDesmarcacao, chaveDaDesmarcacao, calcularPerda, horasEntre,
-  primeiroNome, DIAS_DA_SEMANA, partesLisboa, prazoCurto, prazoDoSinal, formatarPrazo,
+  primeiroNome, DIAS_DA_SEMANA, partesLisboa, prazoCurto, prazoDoSinal, formatarPrazo, tipoDeNegocio,
 } from '../nucleo/index.js';
 import { h, icone, campo, escolhas, valorEscolhido, limpar, botao } from './dom.js';
-import { criarFolha } from './folhas.js';
+import { criarFolha, lerToken } from './folhas.js';
 import {
   procurarClientes, validarTelefoneCliente, partesDaMensagem, telefoneParaMostrar, destinoWhatsApp,
   centimosDeTexto, textoDeCentimos, horaProposta, plural, resumoHistorico, refDaMarcacao,
-  clientePeloNome, marcacoesSobrepostas, fimDaMarcacao, semPartir,
+  clientePeloNome, marcacoesSobrepostas, fimDaMarcacao, semPartir, paraLer,
 } from './logica.js';
 import {
   decisaoPara, fecharMarcacao, mensagemDa, modeloDa, valoresDa, semSinalSeguinte,
 } from './acoes.js';
 
 // Variáveis curtas que nunca se partem ao meio no fim da linha ("10 €", "912 345 678", "Carla 7 dez").
-const SEM_PARTIR = new Set(['sinal', 'mbway', 'ref', 'hora', 'horas']);
+const SEM_PARTIR = new Set(['adiantamento', 'sinal', 'mbway', 'ref', 'hora', 'horas']);
 
 /** Pré-visualização de uma mensagem com as variáveis destacadas. */
 export function previaDaMensagem(modelo, valores) {
@@ -35,24 +37,179 @@ export function previaDaMensagem(modelo, valores) {
       if (SEM_PARTIR.has(parte.nome) && parte.texto.length <= 16) classes.push('mensagem-previa__variavel--inteira');
       p.append(h('span', { class: classes.join(' ') }, parte.texto));
     } else {
-      // "{sinal} €" e "{horas} horas": a unidade fica na mesma linha que o número.
-      p.append(anterior?.variavel ? parte.texto.replace(/^ (€|%|h\b|horas\b)/, '\u00a0$1') : parte.texto);
+      // "{adiantamento} €" e "{horas} horas": a unidade fica na mesma linha que o número.
+      // "MB WAY" e "devolvo-o" também nunca se partem ao meio.
+      const texto = paraLer(parte.texto);
+      p.append(anterior?.variavel ? texto.replace(/^ (€|%|h\b|horas\b)/, '\u00a0$1') : texto);
     }
     anterior = parte;
   }
   return p;
 }
 
-/** Hora em texto da app, "Das 10h00 às 11h30". */
-function textoDasHoras(inicio, duracaoMin) {
-  const fim = new Date(inicio.getTime() + duracaoMin * 60000);
-  return `Das ${formatarHora(inicio)} às ${formatarHora(fim)}`;
+const DIA_VALIDO = /^\d{4}-\d{2}-\d{2}$/;
+const HORA_VALIDA = /^\d{2}:\d{2}$/;
+const maiuscula = (t) => t.replace(/^./, (c) => c.toUpperCase());
+
+/** Põe um grupo de escolhas em grelha de duas colunas, como os dias. */
+function emGrelha(grupo) {
+  grupo.classList.add('escolhas--grelha');
+  return grupo;
 }
 
 // Nome curto de um dia para os atalhos, "sábado, 12".
 function diaCurto(dia) {
   const p = partesLisboa(dataDeLisboa(dia, '12:00'));
   return `${DIAS_DA_SEMANA[p.diaSemana].replace('-feira', '')}, ${p.dia}`;
+}
+
+/**
+ * O dia e as horas como ficam na agenda, "Quarta, 9 de dezembro, das 12h00 às 13h00".
+ * Sem hora, só o dia. Sem dia, nada.
+ * @param {string} dia AAAA-MM-DD
+ * @param {string} hora HH:MM
+ * @param {number} duracaoMin
+ */
+export function textoDoHorario(dia, hora, duracaoMin) {
+  if (!DIA_VALIDO.test(dia || '')) return '';
+  const meioDia = dataDeLisboa(dia, '12:00');
+  const textoDia = `${maiuscula(diaCurto(dia).split(',')[0])}, ${formatarDiaCurto(meioDia)}`;
+  if (!HORA_VALIDA.test(hora || '')) return textoDia;
+  const inicio = dataDeLisboa(dia, hora);
+  const fim = new Date(inicio.getTime() + (duracaoMin || 0) * 60000);
+  return `${textoDia}, das ${formatarHora(inicio)} às ${formatarHora(fim)}`;
+}
+
+/**
+ * Os atalhos de dia das folhas, numa grelha de dois por dois. Hoje, Amanhã, um terceiro dia
+ * e Outro dia. O terceiro é o dia pedido (o da Agenda ou o da marcação) quando vem depois de
+ * amanhã, senão o próximo sábado. Se o sábado for amanhã, ficam só três.
+ * @param {Date} agora
+ * @param {string|null} [diaPedido] AAAA-MM-DD
+ * @returns {{valor:string, texto:string}[]}
+ */
+export function atalhosDeDia(agora, diaPedido = null) {
+  const diaHoje = hoje(agora);
+  const diaAmanha = amanha(agora);
+  const lista = [{ valor: diaHoje, texto: 'Hoje' }, { valor: diaAmanha, texto: 'Amanhã' }];
+  const terceiro = DIA_VALIDO.test(diaPedido || '') && diaPedido > diaAmanha ? diaPedido : proximoSabado(agora);
+  if (terceiro !== diaAmanha) lista.push({ valor: terceiro, texto: maiuscula(diaCurto(terceiro)) });
+  lista.push({ valor: 'outro', texto: 'Outro dia' });
+  return lista;
+}
+
+/**
+ * O dia com que a Nova marcação abre. O dia pedido, se ainda não passou, senão amanhã.
+ * @param {Date} agora
+ * @param {string|null} diaPedido
+ */
+export function diaInicialDaNova(agora, diaPedido = null) {
+  if (DIA_VALIDO.test(diaPedido || '') && diaPedido >= hoje(agora)) return diaPedido;
+  return amanha(agora);
+}
+
+/**
+ * A hora que a folha propõe para um dia. Pergunta a horaProposta da lógica com as marcações e a
+ * duração do serviço (as versões novas devolvem a primeira hora livre, as antigas ignoram-nas).
+ * Se a resposta não for uma hora, fica a reserva.
+ * @param {(dia:string, agora:Date, opcoes:object) => string} proposta
+ * @param {string} dia
+ * @param {Date} agora
+ * @param {{marcacoes:object[], duracaoMin:number, ignorarId?:string}} opcoes
+ * @param {string} [reserva]
+ */
+export function horaParaODia(proposta, dia, agora, opcoes, reserva = '10:00') {
+  if (!DIA_VALIDO.test(dia || '')) return reserva;
+  const hora = proposta(dia, agora, opcoes);
+  return HORA_VALIDA.test(hora || '') ? hora : reserva;
+}
+
+/**
+ * O aviso de outra marcação à mesma hora, em texto. Sem o nome de ninguém no feminino.
+ * @param {object[]} sobrepostas as marcações que se cruzam, por hora
+ * @param {(id:string) => object|null} clientePorId
+ * @returns {{titulo:string, texto:string}|null}
+ */
+export function textoDaSobreposicao(sobrepostas, clientePorId) {
+  if (!sobrepostas.length) return null;
+  const o = sobrepostas[0];
+  const nome = clientePorId(o.clienteId)?.nome?.trim();
+  const horas = `das ${formatarHora(o.inicio)} às ${formatarHora(fimDaMarcacao(o))}`;
+  const quem = nome ? `${nome}, ${horas}` : maiuscula(`outra marcação, ${horas}`);
+  const mais = sobrepostas.length > 1 ? `, e mais ${plural(sobrepostas.length - 1, 'marcação', 'marcações')}` : '';
+  return { titulo: 'Já tem marcação a essa hora', texto: `${quem}${mais}. Pode gravar na mesma, se for de propósito.` };
+}
+
+/**
+ * Diz se a hora proposta mudou sozinha e merece o desvanecimento. Só quando a dona ainda não lhe
+ * mexeu e o valor é outro, nunca na primeira vez.
+ * @param {string} antes
+ * @param {string} depois
+ * @param {boolean} horaMexida
+ */
+export function horaMudouSozinha(antes, depois, horaMexida) {
+  return !horaMexida && Boolean(antes) && Boolean(depois) && antes !== depois;
+}
+
+// O valor novo chega com um desvanecimento curto, para a dona ver que mudou. Só opacidade, por
+// isso fica também com menos movimento.
+function assinalarMudanca(el) {
+  if (typeof el.animate !== 'function') return;
+  el.animate([{ opacity: 0.2 }, { opacity: 1 }], {
+    duration: 200,
+    easing: lerToken('--curva-saida', 'cubic-bezier(0.16, 1, 0.3, 1)'),
+  });
+}
+
+/** Liga um aviso de sobreposição ao texto que lhe cabe, ou esconde-o. */
+function mostrarSobreposicao(aviso, texto) {
+  aviso.hidden = !texto;
+  if (!texto || aviso.dataset.texto === `${texto.titulo}|${texto.texto}`) return;
+  aviso.dataset.texto = `${texto.titulo}|${texto.texto}`;
+  limpar(aviso).append(icone('relogio', 'aviso__icone'), h('div', { class: 'aviso__texto' },
+    h('p', { class: 'aviso__titulo' }, texto.titulo),
+    h('p', {}, texto.texto)));
+}
+
+/**
+ * Os atalhos de dia em grelha, com o campo de data que aparece em Outro dia.
+ * @returns {{grupo:HTMLElement, outro:{el:HTMLElement, entrada:HTMLInputElement, mostrarErro:Function}, dia:() => string, aoMudar:(f:Function) => void}}
+ */
+function escolherDia({ nome, agora, diaPedido, diaInicial }) {
+  const atalhos = atalhosDeDia(agora, diaPedido);
+  const inicial = atalhos.some((a) => a.valor === diaInicial) ? diaInicial : 'outro';
+  const ouvintes = [];
+  const avisar = () => { for (const f of ouvintes) f(); };
+  const grupo = emGrelha(escolhas({
+    rotulo: 'Dia', nome, valor: inicial, opcoes: atalhos,
+    aoMudar: (v) => { if (v === 'outro') limparOutro(); mostrarOutro(); avisar(); },
+  }));
+  const outro = campo({ rotulo: 'Escolha o dia', tipo: 'date', valor: diaInicial, atributos: { min: hoje(agora) } });
+  outro.entrada.addEventListener('input', () => { outro.mostrarErro(null); avisar(); });
+  function mostrarOutro() { outro.el.hidden = valorEscolhido(grupo, nome) !== 'outro'; }
+  // Um dia que já tem atalho não é outro dia. O campo fica vazio, à espera do calendário.
+  function limparOutro() {
+    if (atalhos.some((a) => a.valor === outro.entrada.value)) outro.entrada.value = '';
+  }
+  mostrarOutro();
+
+  // Tocar em Outro dia abre logo o calendário. As setas do teclado (detail 0) só mudam a escolha.
+  grupo.querySelector('input[value="outro"]').addEventListener('click', (e) => {
+    if (e.detail === 0) return;
+    limparOutro();
+    outro.el.hidden = false;
+    outro.entrada.focus();
+    try { outro.entrada.showPicker?.(); } catch { /* sem calendário à mão, fica o campo com o foco */ }
+  });
+  return {
+    grupo,
+    outro,
+    dia: () => {
+      const atalho = valorEscolhido(grupo, nome);
+      return atalho === 'outro' ? outro.entrada.value : atalho;
+    },
+    aoMudar: (f) => ouvintes.push(f),
+  };
 }
 
 /* ---------------------------------------------------------
@@ -62,7 +219,7 @@ function diaCurto(dia) {
 /**
  * Abre a folha Nova marcação.
  * @param {object} ctx
- * @param {{dia?:string}} [opcoes] dia já escolhido (Amanhã abre com o dia de amanhã)
+ * @param {{dia?:string}} [opcoes] dia já escolhido (a Agenda abre com o dia que está a ver, os outros com amanhã)
  */
 export function abrirNovaMarcacao(ctx, { dia = null } = {}) {
   const { loja } = ctx;
@@ -73,7 +230,6 @@ export function abrirNovaMarcacao(ctx, { dia = null } = {}) {
     criarFolha({
       titulo: 'Nova marcação',
       corpo: [h('div', { class: 'vazio' },
-        h('div', { class: 'vazio__desenho' }, icone('regra')),
         h('p', { class: 'vazio__frase' }, 'Ainda não há serviços'),
         h('p', { class: 'vazio__ajuda' }, 'Acrescente os serviços e os preços nas Definições. Depois cada marcação faz-se em poucos toques.'),
         h('a', { class: 'botao botao--primario', href: '#definicoes', 'data-fechar-folha': true }, 'Abrir as Definições'))],
@@ -82,68 +238,69 @@ export function abrirNovaMarcacao(ctx, { dia = null } = {}) {
   }
 
   const refs = loja.doc.marcacoes.map((m) => m.sinal?.ref).filter(Boolean);
-  let selecionada = null; // cliente já registada, escolhida nas sugestões
+  let selecionada = null; // pessoa já registada, escolhida nas sugestões
+  // A palavra do negócio para quem marca (Cliente, Paciente, Aluno), só no rótulo do campo.
+  const pessoa = tipoDeNegocio(loja.doc.regra?.tipo).pessoa;
 
-  // Cliente.
-  const fNome = campo({ rotulo: 'Cliente', prefixoIcone: 'procurar', atributos: { autocomplete: 'off', placeholder: 'Nome ou telemóvel', enterkeyhint: 'next', autocapitalize: 'words' } });
-  const sugestoes = h('ul', { class: 'sugestoes', role: 'list', hidden: true, 'aria-label': 'Clientes encontradas' });
+  // Quem marca.
+  const fNome = campo({ rotulo: maiuscula(pessoa.singular), prefixoIcone: 'procurar', atributos: { autocomplete: 'off', placeholder: 'Nome ou telemóvel', enterkeyhint: 'next', autocapitalize: 'words' } });
+  const sugestoes = h('ul', { class: 'sugestoes', role: 'list', hidden: true, 'aria-label': 'Pessoas encontradas' });
   const fTelefone = campo({ rotulo: 'Telemóvel', tipo: 'tel', opcional: true, atributos: { inputmode: 'tel', autocomplete: 'off', placeholder: '912 345 678' }, ajuda: ctx.demo ? 'Na demonstração, as mensagens vão para o seu número, que se põe na faixa do topo.' : 'Para abrir a conversa certa no WhatsApp.' });
   const infoCliente = h('p', { class: 'texto-secundario info-cliente', hidden: true });
 
-  // Serviço.
+  // Serviço, numa lista com o preço em coluna à direita.
   const fServico = escolhas({
     rotulo: 'Serviço', nome: 'nova-servico', valor: servicos[0].id,
     opcoes: servicos.map((s) => ({ valor: s.id, texto: s.nome, extra: formatarEuros(s.precoCent) })),
-    aoMudar: atualizar,
+    aoMudar: () => { proporHora(); atualizar(); },
   });
+  fServico.classList.add('escolhas--servicos');
 
-  // Dia e hora.
-  const diaHoje = hoje(agora);
-  const diaAmanha = amanha(agora);
-  const sabado = proximoSabado(agora);
-  const atalhos = [
-    { valor: diaHoje, texto: 'Hoje' },
-    { valor: diaAmanha, texto: 'Amanhã' },
-  ];
-  if (sabado !== diaAmanha) atalhos.push({ valor: sabado, texto: diaCurto(sabado).replace(/^./, (c) => c.toUpperCase()) });
-  atalhos.push({ valor: 'outro', texto: 'Outro dia' });
-  const diaInicial = dia ?? diaAmanha;
-  const atalhoInicial = atalhos.some((a) => a.valor === diaInicial) ? diaInicial : 'outro';
-  const fDiaAtalho = escolhas({ rotulo: 'Dia', nome: 'nova-dia', valor: atalhoInicial, opcoes: atalhos, rolar: true, aoMudar: () => { mostrarOutroDia(); atualizar(); } });
-  const fOutroDia = campo({ rotulo: 'Escolha o dia', tipo: 'date', valor: diaInicial, atributos: { min: diaHoje } });
-  const fHora = campo({ rotulo: 'Hora', tipo: 'time', valor: horaProposta(diaInicial, agora), ajuda: ' ', atributos: { step: 900 } });
+  // Dia e hora. A hora proposta acompanha o dia e o serviço até a dona lhe mexer.
+  const diaInicial = diaInicialDaNova(agora, dia);
+  const fDia = escolherDia({ nome: 'nova-dia', agora, diaPedido: dia, diaInicial });
+  fDia.aoMudar(() => { proporHora(); atualizar(); });
+  let horaMexida = false;
+  const fHora = campo({
+    rotulo: 'Hora', tipo: 'time', ajuda: ' ', atributos: { step: 900 },
+    valor: horaParaODia(horaProposta, diaInicial, agora, { marcacoes: loja.doc.marcacoes, duracaoMin: servicos[0].duracaoMin }),
+  });
   const ajudaHora = fHora.el.querySelector('.campo__ajuda');
-  const fOutroDiaAjuda = h('p', { class: 'campo__ajuda' });
-  fOutroDia.el.append(fOutroDiaAjuda);
-  const avisoSobreposta = h('div', { class: 'aviso aviso--atencao', role: 'status', hidden: true });
-  const avisoPrazo = h('div', { class: 'aviso aviso--atencao aviso--prazo-curto', role: 'status', hidden: true });
-  function mostrarOutroDia() {
-    fOutroDia.el.hidden = valorEscolhido(fDiaAtalho, 'nova-dia') !== 'outro';
+  const avisoSobreposta = h('div', { class: 'aviso aviso--atencao aviso--vivo', role: 'status', hidden: true });
+  const avisoPrazo = h('div', { class: 'aviso aviso--atencao aviso--prazo-curto aviso--vivo', role: 'status', hidden: true });
+
+  function proporHora() {
+    const d = fDia.dia();
+    if (horaMexida || !DIA_VALIDO.test(d || '')) return;
+    const servico = loja.servico(valorEscolhido(fServico, 'nova-servico'));
+    const antes = fHora.entrada.value;
+    fHora.entrada.value = horaParaODia(horaProposta, d, ctx.agora(), { marcacoes: loja.doc.marcacoes, duracaoMin: servico?.duracaoMin ?? 60 }, antes);
+    if (horaMudouSozinha(antes, fHora.entrada.value, horaMexida)) assinalarMudanca(fHora.entrada);
   }
-  mostrarOutroDia();
 
   // Decisão e mensagem.
   const decisaoEl = h('div', { class: 'decisao', 'aria-live': 'polite' });
   const dispensar = h('input', { class: 'interruptor__controlo', type: 'checkbox', role: 'switch' });
   const fDispensar = h('label', { class: 'interruptor' },
-    h('span', { class: 'interruptor__texto' }, 'Dispensar o sinal desta vez', h('small', {}, 'A regra continua igual para as próximas')),
+    h('span', { class: 'interruptor__texto' }, 'Sem adiantamento desta\u00a0vez', h('small', {}, 'A regra continua igual para as próximas')),
     dispensar);
   dispensar.addEventListener('change', atualizar);
   const previaCaixa = h('div', { class: 'pilha pilha--apertada' });
   const avisoFalta = h('p', { class: 'campo__ajuda aviso-falta', hidden: true });
 
-  const enviar = h('a', { class: 'botao botao--primario', href: '#', target: '_blank', rel: 'noopener noreferrer' }, icone('mensagem'), 'Enviar confirmação');
-  const guardar = botao('Guardar sem enviar', { classe: 'botao--secundario' });
+  const enviar = h('a', { class: 'botao botao--primario', href: '#', target: '_blank', rel: 'noopener noreferrer' }, icone('mensagem'), 'Confirmar no WhatsApp');
+  const guardar = botao('Gravar sem mensagem', { classe: 'botao--secundario' });
 
   const { fechar } = criarFolha({
     titulo: 'Nova marcação',
     classe: 'folha--nova',
+    foco: fNome.entrada,
     corpo: [
       h('div', { class: 'pilha pilha--apertada' }, fNome.el, sugestoes, infoCliente),
       fTelefone.el,
       fServico,
-      fDiaAtalho,
-      fOutroDia.el,
+      fDia.grupo,
+      fDia.outro.el,
       fHora.el,
       avisoSobreposta,
       decisaoEl,
@@ -178,8 +335,7 @@ export function abrirNovaMarcacao(ctx, { dia = null } = {}) {
     }
     atualizar();
   });
-  fHora.entrada.addEventListener('input', () => { fHora.mostrarErro(null); atualizar(); });
-  fOutroDia.entrada.addEventListener('input', atualizar);
+  fHora.entrada.addEventListener('input', () => { horaMexida = true; fHora.mostrarErro(null); atualizar(); });
 
   function mostrarSugestoes(lista) {
     limpar(sugestoes);
@@ -197,15 +353,10 @@ export function abrirNovaMarcacao(ctx, { dia = null } = {}) {
     selecionada = c;
     fNome.entrada.value = c.nome;
     fTelefone.entrada.value = telefoneParaMostrar(c.telefone, ctx.demo);
-    fTelefone.entrada.readOnly = true; // o telemóvel de uma cliente registada muda-se na ficha dela
+    fTelefone.entrada.readOnly = true; // o telemóvel de quem já está na app muda-se na ficha
     sugestoes.hidden = true;
     atualizar();
     fHora.entrada.focus({ preventScroll: true });
-  }
-
-  function diaEscolhido() {
-    const atalho = valorEscolhido(fDiaAtalho, 'nova-dia');
-    return atalho === 'outro' ? fOutroDia.entrada.value : atalho;
   }
 
   // Monta a marcação a partir do formulário. Devolve também os erros.
@@ -213,25 +364,25 @@ export function abrirNovaMarcacao(ctx, { dia = null } = {}) {
     const erros = {};
     const servico = loja.servico(valorEscolhido(fServico, 'nova-servico'));
     const nome = fNome.entrada.value.trim();
-    if (!nome) erros.nome = 'Escreva o nome da cliente.';
+    if (!nome) erros.nome = 'Escreva o nome.';
     let telefone = selecionada?.telefone ?? '';
     if (!selecionada) {
       const t = validarTelefoneCliente(fTelefone.entrada.value);
       if (!t.ok) erros.telefone = t.erro;
       telefone = t.telefone;
     }
-    // Uma cliente nova com o telemóvel de uma que já existe é a mesma cliente.
+    // Uma pessoa nova com o telemóvel de outra que já existe é a mesma pessoa.
     const mesma = !selecionada && telefone ? loja.doc.clientes.find((c) => c.telefone === telefone) : null;
     // E o nome escrito por inteiro, sem tocar na sugestão, também (se o telemóvel não disser outra coisa).
     const peloNome = !selecionada && !mesma ? clientePeloNome(loja.doc.clientes, nome) : null;
     const mesmoNome = peloNome && (!telefone || !peloNome.telefone || peloNome.telefone === telefone) ? peloNome : null;
     const cliente = selecionada ?? mesma ?? mesmoNome ?? { id: null, nome, telefone, deConfianca: false };
 
-    const d = diaEscolhido();
+    const d = fDia.dia();
     const hora = fHora.entrada.value;
     let inicio = null;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) erros.dia = 'Escolha o dia.';
-    if (!/^\d{2}:\d{2}$/.test(hora || '')) erros.hora = 'Escolha a hora.';
+    if (!DIA_VALIDO.test(d || '')) erros.dia = 'Escolha o dia.';
+    if (!HORA_VALIDA.test(hora || '')) erros.hora = 'Escolha a hora.';
     if (!erros.dia && !erros.hora) {
       inicio = dataDeLisboa(d, hora);
       if (inicio.getTime() < ctx.agora().getTime()) erros.hora = 'Essa hora já passou. Escolha outra hora, ou use Registar falta para uma falta antiga.';
@@ -253,28 +404,28 @@ export function abrirNovaMarcacao(ctx, { dia = null } = {}) {
       ? { inicio: isoLisboa(inicio), duracaoMin: servico.duracaoMin, precoCent: servico.precoCent, sinal, servicoId: servico.id }
       : null;
     const chave = sinal.estado === 'pedido' ? 'confirmacao_sinal' : 'confirmacao';
-    return { erros, servico, cliente, nome, telefone, decisao, sinal, marcacao, chave, inicio };
+    return { erros, servico, cliente, nome, telefone, decisao, sinal, marcacao, chave, inicio, dia: d, hora };
   }
 
   function atualizar() {
     const r = rascunho();
     const doc = loja.doc;
 
-    // Informação sobre a cliente escolhida.
+    // O que a app sabe de quem marca.
     const conhecida = r.cliente.id ? r.cliente : null;
     if (conhecida) {
       const hist = historicoCliente(conhecida.id, doc.marcacoes, doc.perdas);
-      const jaRegistada = !selecionada ? 'Já está registada. ' : '';
-      infoCliente.textContent = `${jaRegistada}${conhecida.deConfianca ? 'Cliente de confiança. ' : ''}${resumoHistorico(hist)}.`;
+      const jaRegistada = !selecionada ? 'Já está na app. ' : '';
+      infoCliente.textContent = `${jaRegistada}${conhecida.deConfianca ? 'De confiança. ' : ''}${resumoHistorico(hist)}.`;
       infoCliente.hidden = false;
     } else {
       infoCliente.hidden = !r.nome;
-      infoCliente.textContent = r.nome ? 'Cliente nova, fica registada ao guardar.' : '';
+      infoCliente.textContent = r.nome ? 'Primeira vez. Fica na app ao gravar.' : '';
     }
 
     // Decisão em letra grande.
     const [oQue, ...porque] = r.decisao.texto.split(', ');
-    const textoOQue = r.sinal.estado === 'dispensado' ? 'Sinal dispensado desta vez' : oQue;
+    const textoOQue = r.sinal.estado === 'dispensado' ? 'Adiantamento dispensado desta vez' : oQue;
     const textoPorque = porque.join(', ').replace(/^./, (c) => c.toUpperCase());
     // Só se troca quando muda, para o leitor de ecrã não repetir a cada letra.
     if (decisaoEl.dataset.texto !== `${textoOQue}|${textoPorque}`) {
@@ -288,38 +439,30 @@ export function abrirNovaMarcacao(ctx, { dia = null } = {}) {
 
     // Prazo do sinal curto (marcação perto, ou o prazo puxado para a noite anterior), em letra grande.
     const curto = r.sinal.estado === 'pedido' && r.marcacao && prazoCurto(r.marcacao, doc.regra);
-    const textoPrazo = curto ? `A cliente tem até ${formatarPrazo(prazoDoSinal(r.marcacao, doc.regra), ctx.agora())} para enviar o sinal.` : '';
+    const textoPrazo = curto ? `O adiantamento tem de chegar até ${formatarPrazo(prazoDoSinal(r.marcacao, doc.regra), ctx.agora())}.` : '';
     avisoPrazo.hidden = !curto;
     if (curto && avisoPrazo.dataset.texto !== textoPrazo) {
       avisoPrazo.dataset.texto = textoPrazo;
       limpar(avisoPrazo).append(icone('relogio', 'aviso__icone'), h('div', { class: 'aviso__texto' },
-        h('p', { class: 'aviso__titulo' }, 'O prazo do sinal é curto'),
-        h('p', {}, `${textoPrazo} Diga-lhe que o envie logo.`)));
+        h('p', { class: 'aviso__titulo' }, 'O prazo do adiantamento é curto'),
+        h('p', {}, `${textoPrazo} Peça-lhe que o envie logo.`)));
     }
 
-    // A hora que já passou avisa-se logo, sem esperar pelo Guardar.
+    // A hora que já passou avisa-se logo, sem esperar pelo Gravar.
     if (r.erros.hora?.startsWith('Essa hora')) fHora.mostrarErro(r.erros.hora);
     else if (!r.erros.hora) fHora.mostrarErro(null);
 
-    // A hora no formato da app, com a hora de acabar, e o dia escolhido por extenso.
-    ajudaHora.textContent = r.inicio ? textoDasHoras(r.inicio, r.servico.duracaoMin) : '';
-    const outro = fOutroDia.entrada.value;
-    fOutroDiaAjuda.textContent = /^\d{4}-\d{2}-\d{2}$/.test(outro) ? formatarDia(dataDeLisboa(outro, '12:00')).replace(/^./, (c) => c.toUpperCase()) : '';
+    // O dia e as horas como ficam na agenda, "Quarta, 9 de dezembro, das 12h00 às 13h00".
+    ajudaHora.textContent = textoDoHorario(r.dia, r.hora, r.servico.duracaoMin);
 
     // Outra marcação à mesma hora.
     const sobrepostas = r.inicio ? marcacoesSobrepostas(doc.marcacoes, r.inicio, r.servico.duracaoMin) : [];
-    avisoSobreposta.hidden = !sobrepostas.length;
-    if (sobrepostas.length) {
-      const o = sobrepostas[0];
-      const quem = primeiroNome(loja.cliente(o.clienteId)?.nome) || 'outra cliente';
-      limpar(avisoSobreposta).append(icone('relogio', 'aviso__icone'), h('div', { class: 'aviso__texto' },
-        h('p', { class: 'aviso__titulo' }, `Já tem ${quem === 'outra cliente' ? quem : `a ${quem}`} das ${formatarHora(o.inicio)} às ${formatarHora(fimDaMarcacao(o))}`),
-        h('p', {}, sobrepostas.length > 1 ? `E mais ${plural(sobrepostas.length - 1, 'marcação', 'marcações')} a essa hora. Pode gravar na mesma.` : 'Pode gravar na mesma, se for de propósito.')));
-    }
+    mostrarSobreposicao(avisoSobreposta, textoDaSobreposicao(sobrepostas, (id) => loja.cliente(id)));
 
     // Mensagem que vai sair, só depois de haver nome, para não mostrar as chavetas.
+    // Sem dia ou sem hora ainda não há prazo do sinal, por isso o pedido fica sem data.
     const contexto = {
-      marcacao: r.marcacao ?? { inicio: null, precoCent: r.servico.precoCent, sinal: r.sinal },
+      marcacao: r.marcacao ?? { inicio: null, precoCent: r.servico.precoCent, sinal: { ...r.sinal, pedidoEm: null } },
       cliente: { nome: r.cliente.id ? r.cliente.nome : r.nome },
       servico: r.servico,
       espaco: doc.espaco,
@@ -329,7 +472,7 @@ export function abrirNovaMarcacao(ctx, { dia = null } = {}) {
     const modelo = modeloDa(ctx, r.chave, { marcacao: contexto.marcacao, cliente: r.cliente });
     limpar(previaCaixa).append(h('p', { class: 'campo__rotulo' }, 'Mensagem que vai sair'), r.nome
       ? previaDaMensagem(modelo, valores)
-      : h('p', { class: 'texto-legenda' }, 'Aparece aqui quando escrever o nome da cliente.'));
+      : h('p', { class: 'texto-legenda' }, 'Aparece quando escrever o nome.'));
 
     const texto = preencher(modelo, valores);
     const emFalta = variaveisPorPreencher(texto).filter((v) => v !== 'nome' && v !== 'dia' && v !== 'hora');
@@ -346,12 +489,13 @@ export function abrirNovaMarcacao(ctx, { dia = null } = {}) {
   function mostrarErros(erros) {
     fNome.mostrarErro(erros.nome ?? null);
     fTelefone.mostrarErro(erros.telefone ?? null);
-    fHora.mostrarErro(erros.hora ?? erros.dia ?? null);
-    const primeiro = erros.nome ? fNome.entrada : erros.telefone ? fTelefone.entrada : fHora.entrada;
+    fDia.outro.mostrarErro(erros.dia ?? null);
+    fHora.mostrarErro(erros.dia ? null : erros.hora ?? null);
+    const primeiro = erros.nome ? fNome.entrada : erros.telefone ? fTelefone.entrada : erros.dia ? fDia.outro.entrada : fHora.entrada;
     primeiro.focus();
   }
 
-  // Grava a cliente (se for nova) e a marcação. Devolve falso se houver erros.
+  // Grava a pessoa (se for nova) e a marcação. Devolve falso se houver erros.
   // aoVoltar guarda o visto para quando a dona voltar do WhatsApp.
   function gravar(r, aoVoltar = false) {
     if (Object.keys(r.erros).length) {
@@ -365,7 +509,7 @@ export function abrirNovaMarcacao(ctx, { dia = null } = {}) {
     const dia = diaLisboa(r.inicio) === hoje(agoraGravar) ? 'hoje' : diaLisboa(r.inicio) === amanha(agoraGravar) ? 'amanhã' : `para ${formatarDia(r.inicio)},`;
     const quando = `${dia} às ${formatarHora(r.inicio)}`;
     const texto = r.sinal.estado === 'pedido'
-      ? `Marcada ${quando}. O sinal fica à espera em Sinais.`
+      ? `Marcada ${quando}. O adiantamento fica à espera em Adiantamentos.`
       : `Marcada ${quando}`;
     ctx.mudar((doc) => {
       if (clienteNova) doc.clientes.push(clienteNova);
@@ -389,7 +533,6 @@ export function abrirNovaMarcacao(ctx, { dia = null } = {}) {
 
   atualizar();
   infoCliente.hidden = true;
-  requestAnimationFrame(() => fNome.entrada.focus({ preventScroll: true }));
 }
 
 /* ---------------------------------------------------------
@@ -410,12 +553,13 @@ export function abrirRegistarFalta(ctx) {
     opcoes: servicos.map((s) => ({ valor: s.id, texto: s.nome, extra: formatarEuros(s.precoCent) })),
     aoMudar: (id) => { if (!valorMexido) fValor.entrada.value = textoDeCentimos(loja.servico(id).precoCent); },
   });
-  const fTipo = escolhas({
+  fServico.classList.add('escolhas--servicos');
+  const fTipo = emGrelha(escolhas({
     rotulo: 'O que aconteceu', nome: 'falta-tipo', valor: 'faltou',
     opcoes: [{ valor: 'faltou', texto: 'Faltou' }, { valor: 'desmarcou_tarde', texto: 'Desmarcou em cima da hora' }],
-  });
+  }));
   const fDia = campo({ rotulo: 'Dia', tipo: 'date', valor: hoje(agora), atributos: { max: hoje(agora) } });
-  const fValor = campo({ rotulo: 'Valor perdido', valor: textoDeCentimos(servicos[0].precoCent), sufixo: '€', atributos: { inputmode: 'decimal' }, ajuda: 'Vem do preço do serviço. Se ficou algum sinal, desconte-o aqui.' });
+  const fValor = campo({ rotulo: 'Valor perdido', valor: textoDeCentimos(servicos[0].precoCent), sufixo: '€', atributos: { inputmode: 'decimal' }, ajuda: 'Vem do preço do serviço. Se ficou com algum adiantamento, desconte-o aqui.' });
   fValor.entrada.addEventListener('input', () => { valorMexido = true; fValor.mostrarErro(null); });
 
   const gravarBotao = botao('Registar falta', { classe: 'botao--primario' });
@@ -446,10 +590,10 @@ export function abrirRegistarFalta(ctx) {
    --------------------------------------------------------- */
 
 export function abrirCorrigirFalta(ctx, perda) {
-  const fTipo = escolhas({
+  const fTipo = emGrelha(escolhas({
     rotulo: 'O que aconteceu', nome: 'corrigir-tipo', valor: perda.tipo,
     opcoes: [{ valor: 'faltou', texto: 'Faltou' }, { valor: 'desmarcou_tarde', texto: 'Desmarcou em cima da hora' }],
-  });
+  }));
   const fDia = campo({ rotulo: 'Dia', tipo: 'date', valor: diaLisboa(perda.data) });
   const fValor = campo({ rotulo: 'Valor perdido', valor: textoDeCentimos(perda.valorCent), sufixo: '€', atributos: { inputmode: 'decimal' } });
   const gravarBotao = botao('Gravar', { classe: 'botao--primario' });
@@ -493,30 +637,75 @@ export function abrirCorrigirFalta(ctx, perda) {
    --------------------------------------------------------- */
 
 export function abrirMudarDiaHora(ctx, marcacao) {
-  const fDia = campo({ rotulo: 'Dia', tipo: 'date', valor: diaLisboa(marcacao.inicio) });
-  const fHora = campo({ rotulo: 'Hora', tipo: 'time', valor: horaLisboa(marcacao.inicio), atributos: { step: 900 } });
+  const { loja } = ctx;
+  const agora = ctx.agora();
+  const diaAntes = diaLisboa(marcacao.inicio);
+  const horaAntes = horaLisboa(marcacao.inicio);
+  // Um lembrete já mandado, ou uma confirmação, deixam de valer quando a hora muda.
+  const jaLembrada = Boolean(marcacao.lembrete?.enviadoEm || marcacao.lembrete?.confirmadoEm);
+
+  const fDia = escolherDia({ nome: 'mudar-dia', agora, diaPedido: diaAntes, diaInicial: diaAntes });
+  const fHora = campo({ rotulo: 'Hora', tipo: 'time', valor: horaAntes, ajuda: ' ', atributos: { step: 900 } });
+  const ajudaHora = fHora.el.querySelector('.campo__ajuda');
+  const avisoSobreposta = h('div', { class: 'aviso aviso--atencao aviso--vivo', role: 'status', hidden: true });
+  const notaLembrete = h('p', { class: 'campo__ajuda nota-lembrete', role: 'status', hidden: true });
   const gravarBotao = botao('Gravar', { classe: 'botao--primario' });
   const { fechar } = criarFolha({
     titulo: 'Mudar dia e hora',
-    corpo: [fDia.el, fHora.el, h('p', { class: 'campo__ajuda' }, 'O lembrete volta a ficar por enviar, porque a hora mudou.')],
+    corpo: [fDia.grupo, fDia.outro.el, fHora.el, avisoSobreposta, notaLembrete],
     rodape: [botao('Cancelar', { classe: 'botao--secundario', 'data-fechar-folha': true }), gravarBotao],
   });
-  gravarBotao.addEventListener('click', () => {
-    const dia = fDia.entrada.value;
+
+  // Lê a folha. Devolve o início novo (ou null) e o erro, se houver.
+  function ler() {
+    const dia = fDia.dia();
     const hora = fHora.entrada.value;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) { fDia.mostrarErro('Escolha o dia.'); return; }
-    if (!/^\d{2}:\d{2}$/.test(hora)) { fHora.mostrarErro('Escolha a hora.'); return; }
+    if (!DIA_VALIDO.test(dia || '')) return { dia, hora, inicio: null, erro: { onde: 'dia', texto: 'Escolha o dia.' } };
+    if (!HORA_VALIDA.test(hora || '')) return { dia, hora, inicio: null, erro: { onde: 'hora', texto: 'Escolha a hora.' } };
     const inicio = dataDeLisboa(dia, hora);
-    if (inicio.getTime() < ctx.agora().getTime()) { fHora.mostrarErro('Essa hora já passou. Escolha outra hora.'); return; }
-    fHora.mostrarErro(null);
+    if (inicio.getTime() < ctx.agora().getTime()) return { dia, hora, inicio, erro: { onde: 'hora', texto: 'Essa hora já passou. Escolha outra hora.' } };
+    return { dia, hora, inicio, erro: null };
+  }
+
+  function atualizar() {
+    const r = ler();
+    ajudaHora.textContent = textoDoHorario(r.dia, r.hora, marcacao.duracaoMin);
+    if (r.erro?.texto.startsWith('Essa hora')) fHora.mostrarErro(r.erro.texto);
+    else if (!r.erro) fHora.mostrarErro(null);
+    // Outra marcação à mesma hora, sem contar com esta.
+    const sobrepostas = r.inicio && !r.erro ? marcacoesSobrepostas(loja.doc.marcacoes, r.inicio, marcacao.duracaoMin, marcacao.id) : [];
+    mostrarSobreposicao(avisoSobreposta, textoDaSobreposicao(sobrepostas, (id) => loja.cliente(id)));
+    const mudou = Boolean(r.inicio) && (r.dia !== diaAntes || r.hora !== horaAntes);
+    notaLembrete.hidden = !(mudou && jaLembrada);
+    notaLembrete.textContent = 'O lembrete volta a ficar por mandar, para a pessoa confirmar a hora nova.';
+    return { ...r, mudou };
+  }
+
+  fDia.aoMudar(atualizar);
+  fHora.entrada.addEventListener('input', atualizar);
+
+  gravarBotao.addEventListener('click', () => {
+    const r = atualizar();
+    fDia.outro.mostrarErro(r.erro?.onde === 'dia' ? r.erro.texto : null);
+    if (r.erro?.onde === 'hora') fHora.mostrarErro(r.erro.texto);
+    if (r.erro) {
+      (r.erro.onde === 'dia' ? fDia.outro.entrada : fHora.entrada).focus();
+      return;
+    }
+    // Sem nada mudado, o lembrete fica como estava.
+    if (!r.mudou) {
+      fechar();
+      return;
+    }
     ctx.mudar((doc) => {
       const m = doc.marcacoes.find((x) => x.id === marcacao.id);
       if (!m) return;
-      m.inicio = isoLisboa(inicio);
+      m.inicio = isoLisboa(r.inicio);
       m.lembrete = { enviadoEm: null, confirmadoEm: null };
-    }, { texto: `Mudada para ${formatarDia(inicio)} às ${formatarHora(inicio)}`, destaque: marcacao.id });
+    }, { texto: `Mudada para ${formatarDia(r.inicio)} às ${formatarHora(r.inicio)}`, destaque: marcacao.id });
     fechar();
   });
+  atualizar();
 }
 
 /* ---------------------------------------------------------
@@ -529,11 +718,11 @@ export function abrirDesmarcou(ctx, marcacao) {
   const cliente = loja.cliente(marcacao.clienteId);
   const agora = ctx.agora();
 
-  const fQuando = escolhas({
+  const fQuando = emGrelha(escolhas({
     rotulo: 'Quando avisou', nome: 'desmarcou-quando', valor: 'agora',
     opcoes: [{ valor: 'agora', texto: 'Agora' }, { valor: 'antes', texto: 'Mais cedo' }],
     aoMudar: () => { mostrarAntes(); atualizar(); },
-  });
+  }));
   const fDia = campo({ rotulo: 'Dia do aviso', tipo: 'date', valor: hoje(agora), atributos: { max: hoje(agora) } });
   const fHora = campo({ rotulo: 'Hora do aviso', tipo: 'time', valor: horaLisboa(agora) });
   const antes = h('div', { class: 'campos-lado' }, fDia.el, fHora.el);
@@ -549,14 +738,14 @@ export function abrirDesmarcou(ctx, marcacao) {
 
   // Desmarcou a tempo com o sinal pago. Fica para a próxima marcação ou foi devolvido.
   const comSinal = marcacao.sinal?.estado === 'recebido';
-  const fSinal = escolhas({
-    rotulo: `E o sinal de ${formatarEuros(marcacao.sinal?.valorCent ?? 0)}`, nome: 'desmarcou-sinal', valor: 'fica',
+  const fSinal = emGrelha(escolhas({
+    rotulo: `E o adiantamento de ${formatarEuros(marcacao.sinal?.valorCent ?? 0)}`, nome: 'desmarcou-sinal', valor: 'fica',
     opcoes: [{ valor: 'fica', texto: 'Fica para a próxima' }, { valor: 'devolvido', texto: 'Devolvi' }],
     aoMudar: () => atualizar(),
-  });
+  }));
 
   const { fechar } = criarFolha({
-    titulo: `${primeiroNome(cliente?.nome) || 'A cliente'} desmarcou`,
+    titulo: `${primeiroNome(cliente?.nome) || 'A pessoa'} desmarcou`,
     corpo: [fQuando, antes, decisaoEl, fSinal, previaCaixa],
     rodape: [semResponder, responder],
   });
@@ -581,7 +770,7 @@ export function abrirDesmarcou(ctx, marcacao) {
     if (!aTempo) {
       const { valorCent, sinalRetidoCent } = calcularPerda(marcacao);
       porque += ` Fica registada a perda de ${formatarEuros(valorCent)}`;
-      porque += sinalRetidoCent ? `, com ${formatarEuros(sinalRetidoCent)} do sinal retido.` : '.';
+      porque += sinalRetidoCent ? `, já descontados os ${formatarEuros(sinalRetidoCent)} do adiantamento, que ficam consigo.` : '.';
     }
     limpar(decisaoEl).append(
       h('p', { class: 'decisao__o-que' }, aTempo ? 'Foi a tempo' : 'Foi em cima da hora'),

@@ -1,8 +1,9 @@
 // Autor: Fábio Daniel Araújo Oliveira
 // Ecrã Definições e cópia de segurança. Os dados do espaço, a regra, o nível de uso,
 // os serviços, o número do Fábio para o resumo e a data da última cópia, com o aviso
-// de que os dados só existem neste telemóvel. Exportar e importar a cópia, apagar uma
-// cliente e as marcações dela, e apagar tudo com confirmação escrita.
+// de que os dados só existem neste telemóvel. Exportar e importar a cópia, apagar os dados
+// de uma pessoa e as marcações dela, e apagar tudo com confirmação escrita. Quando se mexe
+// num campo, Gravar alterações fica preso em baixo até se gravar.
 
 import {
   exportar, nomeDaCopia, registarCopia, importar, ErroDados, apagarCliente, criarServico,
@@ -17,6 +18,7 @@ import {
   telefoneParaMostrar, diasDesdeCopia,
 } from '../logica.js';
 import { FABIO_WHATSAPP, VERSAO_APP } from '../config.js';
+import { vibrarLigado, mudarVibrar } from '../vibrar.js';
 
 /** Exporta a cópia. Partilha do telemóvel quando existe, descarga quando não. */
 export async function exportarCopia(ctx) {
@@ -76,7 +78,7 @@ export async function importarCopia(ctx, ficheiro, { depois } = {}) {
   const ok = await confirmar({
     titulo: 'Substituir os dados?',
     texto: [
-      `O ficheiro tem ${r.nome ? `o espaço ${r.nome}, ` : ''}${plural(r.clientes, 'cliente', 'clientes')}, ${plural(r.marcacoes, 'marcação', 'marcações')} e ${plural(r.perdas, 'falta registada', 'faltas registadas')}.${quando}`,
+      `O ficheiro tem ${r.nome ? `o espaço ${r.nome}, ` : ''}${plural(r.clientes, 'pessoa', 'pessoas')}, ${plural(r.marcacoes, 'marcação', 'marcações')} e ${plural(r.perdas, 'falta registada', 'faltas registadas')}.${quando}`,
       'Os dados que estão agora neste telemóvel são substituídos e não se podem recuperar.',
     ],
     sim: 'Substituir',
@@ -106,17 +108,17 @@ export function botaoImportar(ctx, { classe = 'botao--secundario', depois } = {}
 
 function abrirApagarCliente(ctx) {
   const { loja } = ctx;
-  const fProcurar = campo({ rotulo: 'Procurar cliente', tipo: 'search', prefixoIcone: 'procurar', atributos: { placeholder: 'Nome ou telemóvel', autocomplete: 'off' } });
+  const fProcurar = campo({ rotulo: 'Procurar pelo nome', tipo: 'search', prefixoIcone: 'procurar', atributos: { placeholder: 'Nome ou telemóvel', autocomplete: 'off' } });
   const ul = h('ul', { class: 'lista', role: 'list' });
   const { fechar } = criarFolha({
-    titulo: 'Apagar uma cliente',
-    corpo: [h('p', { class: 'texto-secundario' }, 'Apaga o nome, o telemóvel e as marcações dela. As faltas continuam a contar nos Números, sem o nome.'), fProcurar.el, ul],
+    titulo: 'Apagar os dados de uma pessoa',
+    corpo: [h('p', { class: 'texto-secundario' }, 'Apaga o nome, o telemóvel e as marcações dessa pessoa. As faltas continuam a contar nos Números, sem o nome.'), fProcurar.el, ul],
   });
   function desenhar() {
     limpar(ul);
     const t = fProcurar.entrada.value;
     const lista = t.trim() ? procurarClientes(loja.doc.clientes, t, 20) : [...loja.doc.clientes].sort((a, b) => a.nome.localeCompare(b.nome, 'pt')).slice(0, 30);
-    if (!lista.length) ul.append(h('li', { class: 'lista__vazia texto-secundario' }, loja.doc.clientes.length ? 'Nenhuma cliente com esse nome.' : 'Ainda não há clientes.'));
+    if (!lista.length) ul.append(h('li', { class: 'lista__vazia texto-secundario' }, loja.doc.clientes.length ? 'Ninguém com esse nome.' : 'Ainda não há ninguém registado.'));
     for (const c of lista) {
       const n = loja.doc.marcacoes.filter((m) => m.clienteId === c.id).length;
       ul.append(h('li', {}, h('button', {
@@ -125,14 +127,14 @@ function abrirApagarCliente(ctx) {
           await fechar();
           const ok = await confirmar({
             titulo: `Apagar ${c.nome}?`,
-            texto: [`Apaga a cliente e ${plural(n, 'marcação', 'marcações')}. Não se pode desfazer.`],
-            sim: 'Apagar cliente',
+            texto: [`Apaga o nome, o telemóvel e ${plural(n, 'marcação', 'marcações')}. Não se pode desfazer.`],
+            sim: 'Apagar os dados',
             perigo: true,
           });
           if (!ok) return;
           try {
             loja.substituir(apagarCliente(loja.doc, c.id));
-            ctx.toast(`${c.nome} foi apagada`);
+            ctx.toast(`Dados de ${c.nome} apagados`);
           } catch (e) {
             ctx.toast(e instanceof ErroDados ? e.message : 'Não foi possível apagar.');
           }
@@ -159,7 +161,7 @@ function abrirApagarTudo(ctx) {
     corpo: [
       h('div', { class: 'aviso aviso--atencao', role: 'note' }, icone('aviso', 'aviso__icone'), h('div', { class: 'aviso__texto' },
         h('p', { class: 'aviso__titulo' }, 'Apaga todos os dados deste telemóvel'),
-        h('p', {}, ctx.demo ? 'Na demonstração, a app volta ao início.' : 'Clientes, marcações, faltas, serviços e textos. Só se recuperam com uma cópia de segurança.'))),
+        h('p', {}, ctx.demo ? 'Na demonstração, a app volta ao início.' : 'Pessoas, marcações, faltas, serviços e textos. Só se recuperam com uma cópia de segurança.'))),
       fConfirmar.el,
     ],
     rodape: [botao('Cancelar', { classe: 'botao--secundario', 'data-fechar-folha': true }), apagar],
@@ -175,25 +177,27 @@ export function ecraDefinicoes(ctx) {
   const { loja } = ctx;
   const doc = loja.doc;
   const agora = ctx.agora();
-  const corpo = h('div', { class: 'pilha' });
+  const corpo = h('div', { class: 'pilha definicoes' });
 
-  corpo.append(h('div', { class: 'aviso', role: 'note' }, icone('escudo', 'aviso__icone'),
+  // O aviso de cima, sem caixa, só com o ícone e um filete por baixo.
+  corpo.append(h('div', { class: 'aviso definicoes__nota', role: 'note' }, icone('escudo', 'aviso__icone'),
     h('div', { class: 'aviso__texto' },
       h('p', { class: 'aviso__titulo' }, 'Os dados só existem neste telemóvel'),
       h('p', {}, 'Não há cópia na nuvem. Se o telemóvel se perder, só a cópia de segurança os traz de volta.'))));
 
-  // Cópia de segurança.
+  // Cópia de segurança. Os dois botões são secundários, o verde do ecrã é Gravar alterações.
   const ultima = doc.meta.ultimaCopiaEm;
   const dias = diasDesdeCopia(doc, agora);
   corpo.append(seccao('Cópia de segurança'));
-  corpo.append(h('div', { class: 'cartao pilha pilha--apertada' },
-    h('p', {}, ultima
+  corpo.append(h('div', { class: 'pilha pilha--apertada' },
+    h('p', { class: 'definicoes__copia' }, ultima
       ? `A última cópia foi a ${formatarDiaComAno(ultima)}, às ${formatarHora(ultima)}${dias > 0 ? `, há ${plural(dias, 'dia', 'dias')}` : ''}.`
       : 'Ainda não fez nenhuma cópia.'),
     h('p', { class: 'texto-legenda' }, 'Faça uma por semana e guarde o ficheiro onde quiser, por exemplo no email ou nos Ficheiros.'),
+    // Exportar é o que se faz todas as semanas, por isso vem primeiro.
     h('div', { class: 'botoes' },
-      botaoImportar(ctx),
-      botao('Exportar cópia', { classe: 'botao--primario', iconeNome: 'exportar', onclick: () => exportarCopia(ctx) }))));
+      botao('Exportar cópia', { classe: 'botao--secundario', iconeNome: 'exportar', onclick: () => exportarCopia(ctx) }),
+      botaoImportar(ctx))));
 
   // Espaço, regra e nível.
   const fEspaco = formEspaco(doc.espaco, { mbway: false, demo: ctx.demo });
@@ -204,7 +208,7 @@ export function ecraDefinicoes(ctx) {
     ajuda: FABIO_WHATSAPP ? 'Vazio, usa o número que vem com a app.' : 'O resumo do dia 30 vai para este número. Leva só totais.',
     atributos: { inputmode: 'tel', placeholder: '912 345 678' },
   });
-  const gravar = botao('Gravar alterações', { classe: 'botao--primario botao--largo' });
+  const gravar = botao('Gravar alterações', { classe: 'botao--primario botao--largo definicoes__gravar' });
   gravar.addEventListener('click', () => {
     const e = fEspaco.ler();
     const r = fRegra.ler();
@@ -224,13 +228,21 @@ export function ecraDefinicoes(ctx) {
       d.regra = r.regra;
     }, { texto: 'Definições gravadas' });
   });
-  corpo.append(seccao('O espaço'), fEspaco.el);
-  corpo.append(seccao('A regra'), fRegra.el);
-  corpo.append(seccao('Resumo do dia 30'), fFabio.el);
-  corpo.append(gravar);
+  // Os três blocos gravam-se juntos. Depois de mexer num campo, o botão fica preso em baixo
+  // enquanto se percorre o formulário, para nunca ser preciso descer até ao fim para gravar.
+  const formulario = h('div', { class: 'pilha definicoes__formulario' },
+    seccao('O espaço'), fEspaco.el,
+    seccao('A regra'), fRegra.el,
+    seccao('Resumo do dia 30'), fFabio.el,
+    gravar);
+  const mudou = () => formulario.classList.add('definicoes__formulario--mudado');
+  formulario.addEventListener('input', mudou);
+  formulario.addEventListener('change', mudou);
+  corpo.append(formulario);
 
   // Serviços, gravados um a um.
-  corpo.append(seccao('Serviços'));
+  const ativos = loja.doc.servicos.filter((s) => s.ativo).length;
+  corpo.append(seccao('Serviços', ativos, plural(ativos, 'serviço', 'serviços')));
   corpo.append(listaServicos({
     obter: () => loja.doc.servicos,
     criar: (v) => ctx.mudar((d) => { d.servicos.push(criarServico(v)); }, { texto: 'Serviço acrescentado' }),
@@ -245,12 +257,24 @@ export function ecraDefinicoes(ctx) {
     }, { texto: 'Serviço apagado' }),
   }).el);
 
-  // Clientes e apagar.
-  corpo.append(seccao('Clientes'));
-  corpo.append(h('p', { class: 'texto-secundario' }, `${plural(doc.clientes.length, 'cliente registada', 'clientes registadas')}. Se uma cliente pedir, apague os dados dela.`));
-  corpo.append(h('div', { class: 'botoes' }, botao('Apagar uma cliente', { classe: 'botao--secundario', iconeNome: 'cliente', onclick: () => abrirApagarCliente(ctx) })));
+  // Vibrar ao confirmar. Fica só neste telemóvel, fora dos dados e da cópia.
+  const vibracao = h('input', { class: 'interruptor__controlo', type: 'checkbox', role: 'switch' });
+  vibracao.checked = vibrarLigado();
+  vibracao.addEventListener('change', () => mudarVibrar(vibracao.checked));
+  corpo.append(seccao('Vibração'), h('label', { class: 'interruptor' },
+    h('span', { class: 'interruptor__texto' }, 'Vibrar ao confirmar', h('small', {}, 'Só em telemóveis Android.')),
+    vibracao));
+
+  // Quem está registado e apagar.
+  const pessoas = doc.clientes.length;
+  corpo.append(seccao('Pessoas registadas', pessoas, plural(pessoas, 'pessoa registada', 'pessoas registadas')));
+  corpo.append(h('p', { class: 'texto-secundario' }, pessoas
+    ? 'Se alguém pedir, apague os dados dessa pessoa.'
+    : 'Ainda não há ninguém registado. Cada pessoa fica registada na primeira marcação.'));
+  if (pessoas) corpo.append(h('div', { class: 'botoes' }, botao('Apagar os dados de uma pessoa', { classe: 'botao--secundario', iconeNome: 'cliente', onclick: () => abrirApagarCliente(ctx) })));
 
   corpo.append(seccao('Apagar tudo'));
+  corpo.append(h('p', { class: 'texto-secundario' }, 'Apaga os dados todos deste telemóvel. Pede confirmação antes.'));
   corpo.append(h('div', { class: 'botoes' }, botao('Apagar tudo', { classe: 'botao--perigo', iconeNome: 'apagar', onclick: () => abrirApagarTudo(ctx) })));
 
   corpo.append(h('p', { class: 'texto-legenda versao' }, `Menos Faltas, versão ${VERSAO_APP}`));

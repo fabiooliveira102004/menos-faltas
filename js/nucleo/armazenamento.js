@@ -8,6 +8,8 @@ import { REGRA_PADRAO, SINAL_TIPOS, PEDIR_A, NIVEIS } from './regra.js';
 import { TIPOS_DE_PERDA } from './contas.js';
 import { CHAVES_MODELOS, ARTIGOS } from './mensagens.js';
 import { novoId } from './ids.js';
+import { LEMBRAR_DIAS_ANTES_MAXIMO } from './lembretes.js';
+import { TIPOS } from './tipos.js';
 
 /** Chave dos dados reais da dona. */
 export const CHAVE = 'menos-faltas.v1';
@@ -16,7 +18,7 @@ export const CHAVE_DEMO = 'menos-faltas.demo';
 /** Marca que identifica um ficheiro desta app. */
 export const APP = 'menos-faltas';
 /** Versão atual do esquema. */
-export const VERSAO_ESQUEMA = 1;
+export const VERSAO_ESQUEMA = 2;
 /** Ao fim destes dias sem cópia a app lembra a dona. */
 export const DIAS_ENTRE_COPIAS = 7;
 /** Tamanho máximo de um ficheiro de cópia, em caracteres. */
@@ -88,7 +90,7 @@ export function criarMarcacao({ clienteId, servico, inicio, sinal, agora = new D
     duracaoMin: servico.duracaoMin,
     precoCent: servico.precoCent,
     sinal: sinal ?? { estado: 'nao_pedido', valorCent: 0, pedidoEm: null, recebidoEm: null, ref: null },
-    lembrete: { enviadoEm: null, confirmadoEm: null },
+    lembrete: { enviadoEm: null, confirmadoEm: null, segundoEm: null },
     resultado: null,
     fechadaEm: null,
     criadaEm: isoLisboa(agora),
@@ -116,6 +118,13 @@ const MIGRACOES = {
       meta: { ...base.meta, ...(doc.meta || {}), app: APP, versaoEsquema: 1 },
     };
   },
+  // Versão 1 para 2. Lembretes uns dias antes e o segundo lembrete a quem não respondeu.
+  // Quem já usava a app continua com o lembrete na véspera até mudar na regra.
+  1: (doc) => ({
+    ...doc,
+    regra: { lembrarDiasAntes: 1, segundoLembrete: true, ...doc.regra },
+    marcacoes: (doc.marcacoes || []).map((m) => ({ ...m, lembrete: { segundoEm: null, ...(m.lembrete || {}) } })),
+  }),
 };
 
 /**
@@ -183,15 +192,18 @@ export function verificar(doc) {
 
   if (!ehObjeto(regra)) falha('Falta a regra.');
   else {
-    if (!SINAL_TIPOS.includes(regra.sinalTipo)) falha('Regra, tipo de sinal inválido.');
-    if (!ehInteiro(regra.sinalValor, 0)) falha('Regra, valor do sinal inválido.');
+    if (!SINAL_TIPOS.includes(regra.sinalTipo)) falha('Regra, tipo de adiantamento inválido.');
+    if (!ehInteiro(regra.sinalValor, 0)) falha('Regra, valor do adiantamento inválido.');
     if (regra.sinalTipo === 'percentagem' && regra.sinalValor > 100) falha('Regra, percentagem acima de 100.');
     if (!PEDIR_A.includes(regra.pedirA)) falha('Regra, a quem se pede inválido.');
     if (!ehInteiro(regra.horasAviso, 0)) falha('Regra, horas de aviso inválidas.');
-    if (!ehInteiro(regra.prazoSinalHoras, 1)) falha('Regra, prazo do sinal inválido.');
+    if (!ehInteiro(regra.prazoSinalHoras, 1)) falha('Regra, prazo do adiantamento inválido.');
     if (!(regra.inicio === null || ehDia(regra.inicio))) falha('Regra, dia de início inválido.');
     if (!ehInteiro(regra.marcacoesAntes, 0)) falha('Regra, marcações antes inválidas.');
     if (!NIVEIS.includes(regra.nivel)) falha('Regra, nível de uso inválido.');
+    if (!ehInteiro(regra.lembrarDiasAntes, 1) || regra.lembrarDiasAntes > LEMBRAR_DIAS_ANTES_MAXIMO) falha('Regra, dias do lembrete inválidos.');
+    if (typeof regra.segundoLembrete !== 'boolean') falha('Regra, segundo lembrete inválido.');
+    if (!(regra.tipo === undefined || regra.tipo === null || TIPOS.includes(regra.tipo))) falha('Regra, tipo de negócio inválido.');
   }
 
   const idsUnicos = (lista, nome) => {
@@ -249,9 +261,10 @@ export function verificar(doc) {
       const s = m.sinal;
       if (!ehObjeto(s) || !ESTADOS_SINAL.includes(s.estado) || !ehInteiro(s.valorCent, 0)
         || !ehMomentoOuNulo(s.pedidoEm ?? null) || !ehMomentoOuNulo(s.recebidoEm ?? null)
-        || !(s.ref === null || s.ref === undefined || ehTexto(s.ref))) falha(`${n}, sinal inválido.`);
+        || !(s.ref === null || s.ref === undefined || ehTexto(s.ref))) falha(`${n}, adiantamento inválido.`);
       const l = m.lembrete;
-      if (!ehObjeto(l) || !ehMomentoOuNulo(l.enviadoEm ?? null) || !ehMomentoOuNulo(l.confirmadoEm ?? null)) falha(`${n}, lembrete inválido.`);
+      if (!ehObjeto(l) || !ehMomentoOuNulo(l.enviadoEm ?? null) || !ehMomentoOuNulo(l.confirmadoEm ?? null)
+        || !ehMomentoOuNulo(l.segundoEm ?? null)) falha(`${n}, lembrete inválido.`);
       if (!(m.resultado === null || RESULTADOS.includes(m.resultado))) falha(`${n}, resultado inválido.`);
       if (!ehMomentoOuNulo(m.fechadaEm ?? null)) falha(`${n}, data de fecho inválida.`);
       if (!ehMomento(m.criadaEm)) falha(`${n}, data de criação inválida.`);
@@ -268,7 +281,7 @@ export function verificar(doc) {
       if (!ehMomento(p.data)) falha(`${n}, data inválida.`);
       if (!TIPOS_DE_PERDA.includes(p.tipo)) falha(`${n}, tipo inválido.`);
       if (!ehInteiro(p.valorCent, 0)) falha(`${n}, valor inválido.`);
-      if (!ehInteiro(p.sinalRetidoCent, 0)) falha(`${n}, sinal retido inválido.`);
+      if (!ehInteiro(p.sinalRetidoCent, 0)) falha(`${n}, valor do adiantamento inválido.`);
       if (!ORIGENS_PERDA.includes(p.origem)) falha(`${n}, origem inválida.`);
       for (const k of ['servicoId', 'clienteId', 'marcacaoId']) {
         if (!(p[k] === null || p[k] === undefined || ehTexto(p[k]))) falha(`${n}, ${k} inválido.`);

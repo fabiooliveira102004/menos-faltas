@@ -18,9 +18,9 @@
   -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/x7W7R75k8Roq0WaVRQX9blP4OufE5xbAdzklGxsgpw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>Menos Faltas. Quanto lhe custaram as faltas no último mês?</title>
-  <meta name="description" content="Para estúdios de unhas, pestanas, sobrancelhas e estética. Uma regra escrita, lembrete na véspera e sinal por MB WAY, enviados por si pelo WhatsApp. 30 dias, 49 € só no fim e só se as faltas em euros descerem.">
+  <meta name="description" content="Para quem vive de marcações, cabeleireiros, barbearias, unhas, estética, fisioterapia, explicações. Uma regra escrita, lembrete uns dias antes e pedido de adiantamento por MB WAY, enviados por si pelo WhatsApp. 30 dias, 49 € só no fim e só se as faltas em euros descerem.">
   <meta name="author" content="Fábio Daniel Araújo Oliveira">
-  <meta name="theme-color" content="#fafaf7">
+  <meta name="theme-color" content="#f5f5f0">
   <meta name="color-scheme" content="light">
   <meta name="format-detection" content="telephone=no">
 
@@ -28,7 +28,7 @@
   <meta property="og:locale" content="pt_PT">
   <meta property="og:site_name" content="Menos Faltas">
   <meta property="og:title" content="Quanto lhe custaram as faltas no último mês?">
-  <meta property="og:description" content="Uma regra escrita, lembrete na véspera e sinal por MB WAY, enviados por si pelo WhatsApp. 30 dias, 49 € só no fim e só se as faltas em euros descerem.">
+  <meta property="og:description" content="Uma regra escrita, lembrete uns dias antes e pedido de adiantamento por MB WAY, enviados por si pelo WhatsApp. 30 dias, 49 € só no fim e só se as faltas em euros descerem.">
   <!--
     Pré-visualização no WhatsApp. O WhatsApp só mostra a imagem com um endereço absoluto.
     Ao publicar, trocar montra/partilha.png pelo endereço completo (por exemplo
@@ -41,7 +41,7 @@
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="O símbolo do Menos Faltas e a frase Menos faltas no seu estúdio">
+  <meta property="og:image:alt" content="Lembretes e adiantamentos pelo seu WhatsApp, ao lado do quadro da app com a próxima pessoa a lembrar e o botão Lembrar no WhatsApp">
   <meta name="twitter:card" content="summary_large_image">
 
   <link rel="icon" href="icones/simbolo.svg" type="image/svg+xml">
@@ -51,6 +51,7 @@
   <link rel="stylesheet" href="estilos/base.css">
   <link rel="stylesheet" href="estilos/componentes.css">
   <link rel="stylesheet" href="estilos/movimento.css">
+  <link rel="stylesheet" href="estilos/quadro.css">
   <link rel="stylesheet" href="montra/montra.css">
 
   <!-- Marca que há JavaScript antes de pintar, para o movimento ao descer não piscar.
@@ -86,12 +87,23 @@
       <div class="contentor abertura-montra__grelha">
         <div class="abertura-montra__texto">
           <h1 class="abertura-montra__titulo" id="pergunta">Quanto lhe custaram as faltas no último mês?</h1>
-          <p class="abertura-montra__sub">Cada cliente que falta é uma hora que já não consegue vender a outra. Faça a conta com os seus números.</p>
-          <p class="abertura-montra__para-quem">Para estúdios de unhas, pestanas, sobrancelhas e estética.</p>
+          <p class="abertura-montra__sub">Lembretes e pedidos de adiantamento por MB&nbsp;WAY, prontos a mandar do seu WhatsApp com um toque.</p>
+          <p class="abertura-montra__para-quem">Para quem vive de marcações. Cabeleireiros, barbearias, unhas, estética, fisioterapia, explicações e treino.</p>
         </div>
 
         <form class="calculadora" id="calculadora" aria-labelledby="calculadora-titulo" novalidate>
           <h2 class="so-leitor" id="calculadora-titulo">Calculadora das faltas em euros</h2>
+
+          <!-- O resultado num quadro como o da app. O número roda em palhetas quando muda (montra.js).
+               Sem JavaScript fica o texto. O leitor de ecrã ouve só a frase de res-leitor. -->
+          <div class="calculadora__quadro">
+            <div class="calculadora__conta" aria-hidden="true">
+              <p class="calculadora__mes"><span class="calculadora__palhetas" id="res-mes">105</span><span class="calculadora__euro">€</span></p>
+              <p class="calculadora__legenda">perdidos no último mês</p>
+            </div>
+            <p class="calculadora__ano" aria-hidden="true">Em 11 meses de trabalho, <span class="calculadora__ano-valor"><data id="res-ano" value="1155">1&nbsp;155</data>&nbsp;€</span></p>
+            <p class="so-leitor" id="res-leitor" aria-live="polite" aria-atomic="true">Perdeu 105&nbsp;€ no último mês, 1&nbsp;155&nbsp;€ em 11 meses de trabalho.</p>
+          </div>
 
           <div class="campo">
             <label class="campo__rotulo" for="calc-faltas">Faltas e desmarcações em cima da hora</label>
@@ -104,7 +116,7 @@
                 <svg class="icone" aria-hidden="true"><use href="icones/icones.svg#i-mais"/></svg>
               </button>
             </div>
-            <p class="campo__ajuda" id="calc-faltas-ajuda">No último mês. Conte também quem avisou tarde demais para dar a hora a outra cliente.</p>
+            <p class="campo__ajuda" id="calc-faltas-ajuda">No último mês. Conte também quem avisou tarde demais para dar a hora a outra pessoa.</p>
           </div>
 
           <div class="campo">
@@ -113,19 +125,7 @@
               <input class="campo__entrada" id="calc-preco" name="preco" type="text" inputmode="decimal" autocomplete="off" maxlength="6" value="35" aria-describedby="calc-preco-ajuda">
               <span class="campo__sufixo">€</span>
             </div>
-            <p class="campo__ajuda" id="calc-preco-ajuda">Uma manutenção de gel anda pelos 35&nbsp;€. Ponha o seu.</p>
-          </div>
-
-          <div class="calculadora__resultado">
-            <div class="numero-grande numero-grande--medio">
-              <p class="numero-grande__legenda">Perdeu no último mês</p>
-              <p class="numero-grande__valor" aria-hidden="true"><data id="res-mes" value="105">105</data><span class="numero-grande__unidade">€</span></p>
-            </div>
-            <div class="numero-grande calculadora__ano">
-              <p class="numero-grande__legenda">Em 11 meses de trabalho</p>
-              <p class="numero-grande__valor" aria-hidden="true"><data id="res-ano" value="1155">1&nbsp;155</data><span class="numero-grande__unidade">€</span></p>
-            </div>
-            <p class="so-leitor" id="res-leitor" aria-live="polite" aria-atomic="true">Perdeu 105&nbsp;€ no último mês, 1&nbsp;155&nbsp;€ em 11 meses de trabalho.</p>
+            <p class="campo__ajuda" id="calc-preco-ajuda">Um corte, uma sessão, uma manutenção de gel. Ponha o preço médio dos seus.</p>
           </div>
 
           <p class="calculadora__nota">Onze meses, porque um é de férias. A conta faz-se neste ecrã e não é enviada a ninguém.</p>
@@ -143,10 +143,10 @@
     <!-- ===== A demonstração verdadeira, dentro de um telemóvel ===== -->
     <section class="seccao demonstracao" id="demonstracao" aria-labelledby="demonstracao-titulo">
       <div class="contentor demonstracao__grelha">
-        <div class="demonstracao__texto" data-revelar>
+        <div class="demonstracao__texto">
           <h2 class="titulo-seccao" id="demonstracao-titulo">Toque à vontade. É a app a sério.</h2>
-          <p>Um estúdio inventado em Braga, com clientes inventadas. Toque em Lembrar, marque uma cliente nova, registe uma falta.</p>
-          <p>Toque em Experimente e ponha o seu número. A mensagem abre no seu WhatsApp, numa conversa consigo, tal como a cliente a receberia. Ao recarregar, volta tudo ao início.</p>
+          <p>Um negócio inventado em Braga, com pessoas e marcações inventadas. Toque em Lembrar, marque alguém novo, registe uma falta.</p>
+          <p>Toque em Experimente e ponha o seu número. A mensagem abre no seu WhatsApp, numa conversa consigo, tal como a receberia quem marcou. Ao recarregar, volta tudo ao início.</p>
           <a class="demonstracao__abrir-grande" href="app/?demo" target="_blank" rel="noopener">
             Abrir a demonstração numa janela à parte
             <svg class="icone icone--medio" aria-hidden="true"><use href="icones/icones.svg#i-seta"/></svg>
@@ -155,6 +155,11 @@
 
         <div class="demonstracao__palco">
           <div class="telemovel" data-revelar="telemovel">
+            <!-- No telemóvel a app dentro do desenho seria pequena demais para usar e prenderia o dedo
+                 ao descer. Abaixo de 880 px o desenho todo abre a demonstração em ecrã inteiro e a app
+                 fica só a ver (montra.css e montra.js). O botão Ver a demonstração, por baixo, é o
+                 caminho para o teclado e o leitor de ecrã. -->
+            <a class="telemovel__tocar" href="app/?demo" tabindex="-1" aria-hidden="true"></a>
             <div class="telemovel__ecra">
               <div class="telemovel__estado" aria-hidden="true"><span class="telemovel__ilha"></span></div>
               <div class="telemovel__janela">
@@ -162,7 +167,9 @@
                   <img class="simbolo" src="icones/simbolo.svg" alt="" width="40" height="40" style="--tamanho-simbolo: 40px">
                   <span>A abrir a demonstração</span>
                 </div>
-                <iframe class="telemovel__app" src="app/?demo" loading="lazy" title="Demonstração do Menos Faltas, um estúdio inventado com clientes inventadas. Pode tocar em tudo." referrerpolicy="no-referrer"></iframe>
+                <!-- O endereço só entra quando o telemóvel chega ao ecrã (montra.js), para o quadro da app
+                     rodar para a primeira pessoa com a dona a olhar. -->
+                <iframe class="telemovel__app" data-src="app/?demo" title="Demonstração do Menos Faltas, um negócio inventado com pessoas inventadas. Pode tocar em tudo." referrerpolicy="no-referrer"></iframe>
               </div>
             </div>
           </div>
@@ -181,11 +188,11 @@
     <!-- ===== Como funciona ===== -->
     <section class="seccao como" id="como-funciona" aria-labelledby="como-titulo">
       <div class="contentor">
-        <h2 class="titulo-seccao" id="como-titulo" data-revelar>Como funciona, em três passos</h2>
+        <h2 class="titulo-seccao" id="como-titulo">Como funciona, em três passos</h2>
 
         <ol class="passos-montra" role="list">
           <li class="passo-montra" data-revelar>
-            <span class="passo-montra__numero" aria-hidden="true">1</span>
+            <span class="passo-montra__numero" aria-hidden="true"><span class="palhetas palhetas--numero" style="--celulas: 1"><span class="palheta"><span class="palheta__letra">1</span></span></span></span>
             <div class="passo-montra__texto">
               <h3>A regra, escrita consigo</h3>
               <p>Numa videochamada de meia hora escrevemos a sua regra de faltas, em português de cá. Fica na bio do Instagram, na saudação do WhatsApp Business e no Booksy, no Fresha ou no Google, se os tiver.</p>
@@ -193,21 +200,21 @@
             <figure class="passo-montra__peca">
               <div class="regra-exemplo">
                 <svg class="icone icone--medio" aria-hidden="true"><use href="icones/icones.svg#i-regra"/></svg>
-                <p>Marcações por mensagem. Clientes novas deixam sinal de 10&nbsp;€ por MB WAY. Desmarcações até 24&nbsp;h antes.</p>
+                <p>Marcações por mensagem. Quem marca pela primeira vez deixa um adiantamento de 10&nbsp;€ por MB&nbsp;WAY. Desmarcações até 24&nbsp;h antes.</p>
               </div>
               <figcaption class="texto-legenda">Exemplo de regra para a bio. A sua pode ser diferente.</figcaption>
             </figure>
           </li>
 
           <li class="passo-montra" data-revelar>
-            <span class="passo-montra__numero" aria-hidden="true">2</span>
+            <span class="passo-montra__numero" aria-hidden="true"><span class="palhetas palhetas--numero" style="--celulas: 1"><span class="palheta"><span class="palheta__letra">2</span></span></span></span>
             <div class="passo-montra__texto">
-              <h3>Lembrete e sinal num toque, pelo seu WhatsApp</h3>
-              <p>Na véspera toca em Lembrar e a mensagem sai do seu número, já escrita. Às clientes novas e a quem já faltou pede um sinal por MB WAY, que vai direto para si. As clientes de confiança nunca pagam sinal.</p>
+              <h3>Lembrete e adiantamento num toque, pelo seu WhatsApp</h3>
+              <p>Uns dias antes, toca em Lembrar e o seu WhatsApp abre com a mensagem já escrita. Na véspera, a app mostra-lhe quem ainda não respondeu. A quem marca pela primeira vez ou já faltou, a mensagem pede um adiantamento por MB&nbsp;WAY, direto para si.</p>
             </div>
             <figure class="passo-montra__peca">
               <div class="conversa">
-                <p class="mensagem-previa conversa__enviada">Olá Rita. Lembro que amanhã, sábado, 12 de dezembro, às 15h00, tem marcação para gelinho no Estúdio Malva. Pode responder SIM para confirmar? Se já não puder vir, diga-me agora, que ainda consigo dar a hora a outra cliente. Obrigada.</p>
+                <p class="mensagem-previa conversa__enviada">Olá Rita. Lembro a sua marcação de sábado, 12 de dezembro, às 15h00, para gelinho, no Estúdio Malva. Pode responder SIM para confirmar? Se já não puder vir, peço que avise até amanhã às 15h00, para eu ainda conseguir dar a hora a outra pessoa. Obrigada.</p>
                 <p class="conversa__resposta">SIM</p>
               </div>
               <figcaption class="texto-legenda">Nenhuma mensagem sai sozinha. É sempre a sua mão a tocar em enviar.</figcaption>
@@ -215,7 +222,7 @@
           </li>
 
           <li class="passo-montra" data-revelar>
-            <span class="passo-montra__numero" aria-hidden="true">3</span>
+            <span class="passo-montra__numero" aria-hidden="true"><span class="palhetas palhetas--numero" style="--celulas: 1"><span class="palheta"><span class="palheta__letra">3</span></span></span></span>
             <div class="passo-montra__texto">
               <h3>As faltas em euros, antes e depois</h3>
               <p>Contamos as faltas das quatro semanas antes da regra, a partir da sua agenda. A app conta as de depois. Ao fim de 30 dias vê, em euros, quanto deixou de perder.</p>
@@ -231,12 +238,12 @@
                   </div>
                   <div class="comparacao__barra comparacao__barra--depois">
                     <span class="comparacao__rotulo">Desde a regra</span>
-                    <span class="comparacao__trilho"><span class="comparacao__enchimento" style="--valor: 0.38"></span></span>
-                    <span class="comparacao__numero">49&nbsp;€</span>
+                    <span class="comparacao__trilho"><span class="comparacao__enchimento" style="--valor: 0.625"></span></span>
+                    <span class="comparacao__numero">80&nbsp;€</span>
                   </div>
                 </div>
               </div>
-              <figcaption class="texto-legenda">Números da demonstração, de um estúdio inventado. Não são de um estúdio real.</figcaption>
+              <figcaption class="texto-legenda">Exemplo inventado, para mostrar a conta. Não é de um negócio real.</figcaption>
             </figure>
           </li>
         </ol>
@@ -246,7 +253,7 @@
     <!-- ===== A oferta ===== -->
     <section class="seccao oferta" id="oferta" aria-labelledby="oferta-titulo">
       <div class="contentor oferta__grelha">
-        <div class="oferta__texto" data-revelar>
+        <div class="oferta__texto">
           <h2 class="titulo-seccao" id="oferta-titulo">30 dias. 49&nbsp;€ só no fim, e só se as faltas em euros descerem.</h2>
           <p>Não peço nada adiantado. Primeiro vê os números, depois decide.</p>
 
@@ -254,16 +261,16 @@
           <ul class="oferta__lista" role="list">
             <li><svg class="icone icone--medio" aria-hidden="true"><use href="icones/icones.svg#i-visto"/></svg>Uma videochamada de 30 minutos para escrever a regra consigo e pô-la na bio, na saudação do WhatsApp Business e nos perfis que tiver.</li>
             <li><svg class="icone icone--medio" aria-hidden="true"><use href="icones/icones.svg#i-visto"/></svg>As respostas rápidas guardadas no seu WhatsApp Business.</li>
-            <li><svg class="icone icone--medio" aria-hidden="true"><use href="icones/icones.svg#i-visto"/></svg>A app no ecrã principal do telemóvel, com os seus serviços, os seus preços e o seu MB WAY.</li>
+            <li><svg class="icone icone--medio" aria-hidden="true"><use href="icones/icones.svg#i-visto"/></svg>A app no ecrã principal do telemóvel, com os seus serviços, os seus preços e o seu MB&nbsp;WAY.</li>
             <li><svg class="icone icone--medio" aria-hidden="true"><use href="icones/icones.svg#i-visto"/></svg>As faltas das quatro semanas anteriores contadas a partir da sua agenda.</li>
             <li><svg class="icone icone--medio" aria-hidden="true"><use href="icones/icones.svg#i-visto"/></svg>Uma revisão ao dia 30, com os euros perdidos antes e depois.</li>
           </ul>
         </div>
 
-        <aside class="preco" aria-labelledby="preco-titulo" data-revelar>
+        <aside class="preco" aria-labelledby="preco-titulo">
           <h3 class="so-leitor" id="preco-titulo">O preço</h3>
           <p class="preco__valor">49<span class="preco__unidade">€</span></p>
-          <p class="preco__quando">Uma vez, ao dia 30, por MB WAY e com fatura.</p>
+          <p class="preco__quando">Uma vez, ao dia 30, por MB&nbsp;WAY e com fatura.</p>
           <p class="preco__condicao">Só paga se os euros perdidos em faltas nas quatro semanas com a regra forem menos do que nas quatro semanas antes. Se não forem, não paga nada.</p>
           <ul class="preco__sem" role="list">
             <li>Sem mensalidade</li>
@@ -271,7 +278,7 @@
             <li>A app e os textos ficam consigo, mesmo que não pague</li>
           </ul>
           <a class="botao botao--primario botao--largo" id="quero-experimentar" href="#contacto">Quero experimentar 30 dias</a>
-          <p class="preco__nota">Estas condições valem para os primeiros cinco estúdios. Em troca, se resultar, peço autorização para mostrar os números, sem o seu nome se assim preferir.</p>
+          <p class="preco__nota">Estas condições valem para os primeiros cinco negócios. Em troca, se resultar, peço autorização para mostrar os números, sem o seu nome se assim preferir.</p>
         </aside>
       </div>
     </section>
@@ -279,7 +286,7 @@
     <!-- ===== Quem é o Fábio e privacidade ===== -->
     <section class="seccao quem" id="quem" aria-labelledby="quem-titulo">
       <div class="contentor quem__grelha">
-        <div class="quem__pessoa" data-revelar>
+        <div class="quem__pessoa">
           <!--
             Foto do Fábio. Ainda não há, e sem foto não se mostra nenhum espaço vazio.
             Quando houver, pôr aqui, antes do div,
@@ -293,11 +300,11 @@
           </div>
         </div>
 
-        <div class="privacidade" data-revelar>
+        <div class="privacidade">
           <svg class="icone icone--grande privacidade__icone" aria-hidden="true"><use href="icones/icones.svg#i-escudo"/></svg>
           <div>
-            <p class="privacidade__titulo">Os dados das suas clientes ficam só no seu telemóvel.</p>
-            <p class="privacidade__texto">Nomes, telemóveis e marcações não passam por mim nem por servidor nenhum. Ao dia 30 recebo só os totais, sem nomes nem telemóveis das clientes. Esta página também não usa cookies nem conta visitas.</p>
+            <p class="privacidade__titulo">Os dados de quem marca consigo ficam só no seu telemóvel.</p>
+            <p class="privacidade__texto">Nomes, telemóveis e marcações não passam por mim nem por servidor nenhum. Ao dia 30 recebo só os totais, sem nomes nem telemóveis de ninguém. Esta página também não usa cookies nem conta visitas.</p>
           </div>
         </div>
       </div>
@@ -306,9 +313,9 @@
     <!-- ===== Perguntas frequentes ===== -->
     <section class="seccao perguntas" id="perguntas" aria-labelledby="perguntas-titulo">
       <div class="contentor contentor--estreito">
-        <h2 class="titulo-seccao" id="perguntas-titulo" data-revelar>Perguntas que me fazem</h2>
+        <h2 class="titulo-seccao" id="perguntas-titulo">Perguntas que me fazem</h2>
 
-        <div class="perguntas__lista" data-revelar>
+        <div class="perguntas__lista">
           <details class="dobravel">
             <summary>E se não resultar?<svg class="icone" aria-hidden="true"><use href="icones/icones.svg#i-abrir"/></svg></summary>
             <p>Não paga nada. Se ao fim de 30 dias os euros perdidos em faltas não forem menos do que nas quatro semanas antes, fica com a app e com os textos na mesma, e não lhe volto a pedir nada.</p>
@@ -318,17 +325,17 @@
             <p>Nada da loja de aplicações. A app abre no navegador do telemóvel e fica no ecrã principal, ao lado das outras. Fazemos isso juntos na videochamada. Não substitui a sua agenda, continua a marcar como marca hoje.</p>
           </details>
           <details class="dobravel">
-            <summary>As minhas clientes têm de instalar alguma coisa?<svg class="icone" aria-hidden="true"><use href="icones/icones.svg#i-abrir"/></svg></summary>
+            <summary>Quem marca comigo tem de instalar alguma coisa?<svg class="icone" aria-hidden="true"><use href="icones/icones.svg#i-abrir"/></svg></summary>
             <p>Não. Recebem mensagens normais no WhatsApp, vindas do seu número, como se as escrevesse à mão. Não veem a app.</p>
           </details>
           <details class="dobravel">
-            <summary>E o sinal, pode pedir-se?<svg class="icone" aria-hidden="true"><use href="icones/icones.svg#i-abrir"/></svg></summary>
-            <p>O sinal está previsto no Código Civil, nos artigos 441.º e 442.º. Para ser justo, deve ser proporcional ao serviço e estar escrito antes de a cliente marcar. Se for o estúdio a falhar, a cliente pode ter direito a receber o dobro. A regra completa diz o que acontece em cada caso. A regra é sua, e é quem decide a quem pede sinal e quanto.</p>
-            <p>Não sou jurista. Por isso, antes de algum estúdio os usar a sério, os textos da regra e das mensagens são revistos por um jurista. O sinal recebido também pode ter de ser faturado, e isso confirma-se com a sua contabilista.</p>
+            <summary>E o adiantamento, pode pedir&#8209;se?<svg class="icone" aria-hidden="true"><use href="icones/icones.svg#i-abrir"/></svg></summary>
+            <p>Um valor pago antes da marcação, que fica com o negócio se a pessoa faltar, está previsto no Código Civil, nos artigos 441.º e 442.º. Para ser justo, deve ser proporcional ao serviço e estar escrito antes de a pessoa marcar. Se for o negócio a falhar, quem pagou o adiantamento pode ter direito a receber o dobro. A regra completa diz o que acontece em cada caso. A regra é sua. Decide a quem pede adiantamento e quanto.</p>
+            <p>Não sou jurista. Por isso, antes de algum negócio os usar a sério, os textos da regra e das mensagens são revistos por um jurista. O adiantamento recebido também pode ter de ser faturado. Confirme com a sua contabilista.</p>
           </details>
           <details class="dobravel">
-            <summary>Quem recebe o dinheiro do sinal?<svg class="icone" aria-hidden="true"><use href="icones/icones.svg#i-abrir"/></svg></summary>
-            <p>Vai direto para o seu MB WAY. O dinheiro das clientes nunca passa por mim.</p>
+            <summary>Quem recebe o dinheiro do adiantamento?<svg class="icone" aria-hidden="true"><use href="icones/icones.svg#i-abrir"/></svg></summary>
+            <p>Vai direto para o seu MB&nbsp;WAY. O dinheiro dos adiantamentos nunca passa por mim.</p>
           </details>
         </div>
       </div>
@@ -336,7 +343,7 @@
 
     <!-- ===== Contacto ===== -->
     <section class="seccao contacto" id="contacto" aria-labelledby="contacto-titulo">
-      <div class="contentor contentor--estreito contacto__dentro" data-revelar>
+      <div class="contentor contentor--estreito contacto__dentro">
         <h2 class="titulo-seccao" id="contacto-titulo">Falamos pelo WhatsApp?</h2>
         <p>Diga-me quantas faltas teve no último mês. Se quiser, mostro-lhe a demonstração já com os seus serviços e preços.</p>
         <a class="botao botao--primario contacto__botao" id="falar-com-fabio" href="#contacto" aria-disabled="true" aria-describedby="contacto-nota">
@@ -355,7 +362,7 @@
         <img class="simbolo" src="icones/simbolo.svg" alt="" width="24" height="24" style="--tamanho-simbolo: 24px">
         Menos Faltas
       </span>
-      <p class="texto-legenda">Feito por Fábio Daniel Araújo Oliveira, no Norte. WhatsApp, Instagram, MB WAY, Booksy, Fresha e Google são marcas dos respetivos titulares, sem ligação a este projeto.</p>
+      <p class="texto-legenda">Feito por Fábio Daniel Araújo Oliveira, no Norte. WhatsApp, Instagram, MB&nbsp;WAY, Booksy, Fresha e Google são marcas dos respetivos titulares, sem ligação a este projeto.</p>
     </div>
   </footer>
 </body>

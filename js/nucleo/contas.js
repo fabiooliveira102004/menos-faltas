@@ -18,7 +18,7 @@ const CONTAM_PARA_TAXA = new Set(['veio', 'faltou', 'desmarcou_tarde']);
 
 /**
  * Euros sem o símbolo, como se escrevem em português. 1000 dá "10", 1050 dá "10,50",
- * 115000 dá "1 150". É o que entra em "{sinal} €".
+ * 115000 dá "1 150". É o que entra em "{adiantamento} €".
  * @param {number} cent
  * @returns {string}
  */

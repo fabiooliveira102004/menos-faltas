@@ -1,16 +1,21 @@
 // Autor: Fábio Daniel Araújo Oliveira
 // Arranque da app da dona. Lê os dados (ou gera a demonstração), monta a casca da página
 // (faixa da demonstração, ecrã, barra de baixo e menu), trata da
-// navegação por hash com os ecrãs a deslizar, do Desfazer de 5 segundos, da abertura com
-// o símbolo, do armazenamento persistente e do service worker.
+// navegação por hash com as trocas de ecrã (a ficha a crescer da linha tocada e a página a
+// voltar onde estava), do redesenho depois de cada toque (a linha que sai e as de baixo a
+// subir, o foco devolvido ao sítio certo), do Desfazer de 5 segundos, da abertura com o
+// símbolo, do armazenamento persistente e do service worker.
 
 import {
-  ler, gravar, documentoVazio, gerarDemo, ErroDados, CHAVE, CHAVE_DEMO, hoje, linkWhatsApp,
+  ler, gravar, documentoVazio, gerarDemo, ErroDados, CHAVE, CHAVE_DEMO, hoje, linkWhatsApp, lembretesPorMandar,
 } from '../nucleo/index.js';
 import {
   trocarEcra, mostrarToast, contarNumeros, abertura, prefereMenosMovimento,
 } from '../../estilos/movimento.js';
-import { h, icone, limpar, anunciar, semQuebra, botao, campo } from './dom.js';
+import {
+  h, icone, limpar, anunciar, semQuebra, botao, campo, lerFoco, alvoDoFoco, nomeDeTroca,
+  origemDaFicha, chaveDaLinha, escolherLinha, parDaTroca, rolarNaTroca,
+} from './dom.js';
 import { criarFolha } from './folhas.js';
 import { Loja } from './loja.js';
 import {
@@ -20,7 +25,7 @@ import {
 import { abrirNovaMarcacao, abrirRegistarFalta } from './nova.js';
 import { criarFaixa, cartaoDemo, abrirExperimente, linkQueroIsto, enderecoComecar } from './demo.js';
 import { ecraHoje } from './ecras/hoje.js';
-import { ecraAmanha } from './ecras/amanha.js';
+import { ecraAgenda } from './ecras/agenda.js';
 import { ecraSinais } from './ecras/sinais.js';
 import { ecraNumeros } from './ecras/numeros.js';
 import { ecraFicha } from './ecras/ficha.js';
@@ -42,8 +47,8 @@ function emolduradaPorOutroSite() {
 
 const ECRAS = {
   hoje: { titulo: 'Hoje', desenhar: ecraHoje },
-  amanha: { titulo: 'Amanhã', desenhar: ecraAmanha },
-  sinais: { titulo: 'Sinais', desenhar: ecraSinais },
+  agenda: { titulo: 'Agenda', desenhar: ecraAgenda },
+  sinais: { titulo: 'Adiantamentos', desenhar: ecraSinais },
   numeros: { titulo: 'Números', desenhar: ecraNumeros },
   ficha: { titulo: 'Marcação', desenhar: ecraFicha },
   regra: { titulo: 'Regra e mensagens', desenhar: ecraRegra },
@@ -66,16 +71,21 @@ const guardado = {
    Abertura com o símbolo a formar-se
    --------------------------------------------------------- */
 
+/**
+ * Mostra a abertura na primeira vez do dia. Devolve verdadeiro se é a primeira vez do dia,
+ * mesmo com menos movimento (sem cortina), para as listas entrarem em escada só aí.
+ */
 function talvezAbertura() {
   const diaDeHoje = hoje();
-  const mostrar = deveMostrarAbertura({
+  const pedido = {
     demo: modo.demo,
     diaDeHoje,
     ultimoDia: guardado.ler(localStorage, CHAVE_ABERTURA),
     vistaNaSessao: guardado.ler(sessionStorage, CHAVE_ABERTURA_DEMO) === '1',
-    menosMovimento: prefereMenosMovimento(),
-  });
-  if (!mostrar) return;
+  };
+  const primeiraDoDia = deveMostrarAbertura({ ...pedido, menosMovimento: false });
+  const mostrar = deveMostrarAbertura({ ...pedido, menosMovimento: prefereMenosMovimento() });
+  if (!mostrar) return primeiraDoDia;
   if (modo.demo) guardado.gravar(sessionStorage, CHAVE_ABERTURA_DEMO, '1');
   else guardado.gravar(localStorage, CHAVE_ABERTURA, diaDeHoje);
 
@@ -87,6 +97,7 @@ function talvezAbertura() {
   cortina.append(h('p', { class: 'abertura__nome' }, 'Menos Faltas'));
   document.body.prepend(cortina);
   abertura({ umaVezPorSessao: false });
+  return primeiraDoDia;
 }
 
 /* ---------------------------------------------------------
@@ -100,6 +111,7 @@ const ctx = {
   codigoDemo: modo.codigo,
   numeroExperimente: '',
   destaque: null,
+  desenhoDeRegresso: false,
   recebidosAgora: null,
   voltarPara: '#hoje',
   agora: () => new Date(),
@@ -107,29 +119,42 @@ const ctx = {
 
   /**
    * Muda os dados com Desfazer durante 5 segundos. aoVoltar guarda o destaque para quando a
-   * dona voltar do WhatsApp, para o visto se desenhar à vista dela.
+   * dona voltar do WhatsApp, para o visto se desenhar à vista dela. rotuloAcao troca o
+   * Desfazer por outra palavra (Não mandei, nos toques que abrem o WhatsApp).
+   * Um toque num botão do ecrã que destaca uma marcação (Confirmou, Recebi, Veio, Faltou,
+   * Desmarcou) redesenha com movimento, a linha a sair e as de baixo a subir.
    */
-  mudar(transformar, { texto = null, destaque = null, visto = false, aoVoltar = false } = {}) {
+  mudar(transformar, { texto = null, destaque = null, visto = false, aoVoltar = false, rotuloAcao, duracao } = {}) {
+    const animar = Boolean(destaque) && !aoVoltar && tocouNumBotaoDoEcra();
     let r;
     try {
+      transicaoPedida = animar;
       r = ctx.loja.mudar(transformar);
     } catch (e) {
       ctx.toast(e instanceof ErroDados ? e.message : 'Não foi possível gravar. O telemóvel pode estar sem espaço.');
       if (!(e instanceof ErroDados)) console.error(e);
       return null;
+    } finally {
+      transicaoPedida = false;
     }
     ctx.destaque = destaque ? { id: destaque, visto, aoVoltar, ate: Date.now() + 2 * 60 * 1000 } : null;
     if (texto) {
       mostrarToast({
         texto: semQuebra(texto),
         onde: zonaToast(),
+        rotuloAcao,
+        duracao,
         aoDesfazer: () => {
           try {
             ctx.destaque = null;
+            // A linha volta ao sítio com o mesmo movimento com que saiu.
+            transicaoPedida = animar;
             r.desfazer();
             anunciar('Desfeito');
           } catch (e) {
             ctx.toast(e instanceof ErroDados ? e.message : 'Não foi possível desfazer');
+          } finally {
+            transicaoPedida = false;
           }
         },
       });
@@ -174,6 +199,37 @@ function zonaToast() {
   return document.getElementById('zona-toast') ?? document.body;
 }
 
+// O redesenho que vem a seguir é de um toque num botão do próprio ecrã.
+let transicaoPedida = false;
+
+// O clique que está a acontecer agora, apanhado antes de chegar ao botão. Só vale durante esse
+// clique, para ctx.mudar saber se veio de um botão do ecrã (e não de um link do WhatsApp, de
+// uma folha ou do Desfazer).
+let cliqueAtual = null;
+// A linha de onde a dona abriu a ficha (origemDaFicha em dom.js), para a ficha crescer a partir
+// dela e voltar para lá. lista é o endereço do ecrã da linha, ficha o da ficha aberta.
+let origem = null;
+document.addEventListener('click', (e) => {
+  cliqueAtual = e.target;
+  setTimeout(() => { cliqueAtual = null; }, 0);
+  const link = e.target instanceof Element ? e.target.closest('a[href^="#ficha/"]') : null;
+  if (link) {
+    const achada = rotaAtual ? origemDaFicha(link, principal) : null;
+    origem = achada
+      ? { ...achada, lista: hashDaRota(rotaAtual), ficha: hashDaRota(lerRota(achada.href)) }
+      : null;
+  }
+}, true);
+
+// Sem isto o Safari do iPhone não mostra o :active enquanto o dedo está pousado. Vazio de
+// propósito e passivo, para nunca atrasar o rolar.
+document.addEventListener('touchstart', () => {}, { passive: true });
+
+function tocouNumBotaoDoEcra() {
+  const alvo = cliqueAtual instanceof Element ? cliqueAtual : null;
+  return Boolean(alvo && principal?.contains(alvo) && alvo.closest('button') && !alvo.closest('a'));
+}
+
 /* ---------------------------------------------------------
    Casca da página
    --------------------------------------------------------- */
@@ -197,18 +253,19 @@ function montarCasca() {
 
   barra = h('nav', { class: 'barra-baixo', 'aria-label': 'Principal' },
     separador('hoje', 'Hoje', 'hoje'),
-    separador('amanha', 'Amanhã', 'amanha'),
-    separador('sinais', 'Sinais', 'sinais'),
+    separador('agenda', 'Agenda', 'calendario'),
     separador('numeros', 'Números', 'numeros'),
     h('span', { class: 'barra-baixo__indicador', 'aria-hidden': 'true' }));
 
-  menu = h('div', { class: 'menu', id: 'menu', popover: 'auto', role: 'menu', 'aria-label': 'Mais opções' });
+  // Um popover com links e botões normais. Não é um menu do sistema (as setas não andam).
+  menu = h('div', { class: 'menu', id: 'menu', popover: 'auto', 'aria-label': 'Mais opções' });
   raizApp.append(barra, menu);
   // Formulários com alterações por gravar (Definições) não se perdem quando o ecrã se redesenha.
   principal.addEventListener('input', marcarSujo);
   principal.addEventListener('change', marcarSujo);
   desenharMenu();
   prepararPopover();
+  vigiarTopo();
 }
 
 function separador(nome, texto, iconeNome) {
@@ -218,10 +275,11 @@ function separador(nome, texto, iconeNome) {
 function desenharMenu() {
   limpar(menu);
   const item = (texto, iconeNome, extra) => h(extra.href ? 'a' : 'button', {
-    class: 'menu__item', role: 'menuitem', ...(extra.href ? {} : { type: 'button' }), ...extra,
+    class: 'menu__item', ...(extra.href ? {} : { type: 'button' }), ...extra,
   }, icone(iconeNome), texto);
   const fechar = () => { try { menu.hidePopover?.(); } catch { /* já fechado */ } menu.classList.remove('menu--aberto'); };
   menu.append(
+    item('Adiantamentos', 'sinais', { href: '#sinais', onclick: fechar }),
     item('Regra e mensagens', 'regra', { href: '#regra', onclick: fechar }),
     item('Definições', 'definicoes', { href: '#definicoes', onclick: fechar }),
     item('Registar falta', 'falta', { onclick: () => { fechar(); ctx.abrirRegistarFalta(); } }),
@@ -230,7 +288,7 @@ function desenharMenu() {
     menu.append(
       h('hr', { class: 'menu__separador' }),
       item('Experimente com o seu número', 'telemovel', { onclick: () => { fechar(); abrirExperimente(ctx); } }),
-      item('Quero isto no meu estúdio', 'mensagem', {
+      item('Quero isto no meu negócio', 'mensagem', {
         href: linkQueroIsto(ctx.demoPersonalizada ? ctx.loja.doc.espaco.nome : null), target: '_blank', rel: 'noopener noreferrer', onclick: fechar,
       }),
       item('Já falei com o Fábio, configurar agora', 'seta', { href: enderecoComecar(ctx.codigoDemo), target: '_top' }),
@@ -265,25 +323,94 @@ function atualizarCasca() {
     if (a.dataset.separador === rotaAtual?.nome) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  // Contador dos sinais atrasados no separador Sinais.
-  const sinais = barra.querySelector('[data-separador="sinais"]');
-  sinais.querySelector('.separador__conta')?.remove();
-  const atrasados = contarAtrasados(doc.marcacoes, doc.regra, ctx.agora());
-  if (atrasados) sinais.append(h('span', { class: 'separador__conta', 'aria-label': atrasados === 1 ? '1 atrasado' : `${atrasados} atrasados` }, String(atrasados)));
+  // No separador Hoje, quantos lembretes há por mandar e quantos adiantamentos passaram do prazo.
+  // O número é só para os olhos. O leitor de ecrã ouve "Hoje, 5 coisas por fazer".
+  const separadorHoje = barra.querySelector('[data-separador="hoje"]');
+  separadorHoje.querySelectorAll('.separador__conta, .so-leitor').forEach((el) => el.remove());
+  const porFazer = doc.regra.nivel === 1 ? 0
+    : lembretesPorMandar(doc.marcacoes, doc.regra, ctx.agora()) + contarAtrasados(doc.marcacoes, doc.regra, ctx.agora());
+  if (porFazer) {
+    separadorHoje.append(
+      h('span', { class: 'separador__conta', 'aria-hidden': 'true' }, String(porFazer)),
+      h('span', { class: 'so-leitor' }, porFazer === 1 ? ', 1 coisa por fazer' : `, ${porFazer} coisas por fazer`));
+  }
 }
+
+/* ---------------------------------------------------------
+   O que fica preso em cima
+   --------------------------------------------------------- */
+
+// A faixa da demonstração fica sempre presa. O cabeçalho dos subecrãs e a linha do dia na
+// Agenda prendem por baixo dela.
+const PRESOS = '.cabecalho--compacto, .agenda-dia__topo';
+// Acima disto (letra muito grande, telemóvel deitado) o que está preso passa a rolar.
+const MAXIMO_PRESO = 0.25;
+
+let observadorTopo = null;
+let medicaoPendente = false;
+
+/** Volta a observar a faixa, a barra de baixo e o que ficou preso no ecrã acabado de desenhar. */
+function vigiarTopo() {
+  if (typeof ResizeObserver !== 'function') return;
+  observadorTopo ??= new ResizeObserver(pedirMedicao);
+  observadorTopo.disconnect();
+  if (faixa) observadorTopo.observe(faixa.el);
+  if (barra) observadorTopo.observe(barra);
+  for (const el of principal?.querySelectorAll(PRESOS) ?? []) observadorTopo.observe(el);
+}
+
+function pedirMedicao() {
+  if (medicaoPendente) return;
+  medicaoPendente = true;
+  requestAnimationFrame(() => {
+    medicaoPendente = false;
+    medirTopo();
+  });
+}
+
+/**
+ * Escreve no html a altura da faixa (--topo-fixo, para o que fica preso por baixo dela), a do
+ * que está preso no ecrã (--altura-presa) e a da barra de baixo com a zona segura do iPhone
+ * (--fundo-fixo, que cresce com a letra). O fim do ecrã, o toast e o scroll-padding de base.css
+ * usam-nas, para nada ficar escondido por trás.
+ */
+function medirTopo() {
+  const raiz = document.documentElement;
+  if (faixa?.el.isConnected) raiz.style.setProperty('--topo-fixo', `${Math.round(faixa.el.getBoundingClientRect().height)}px`);
+  if (barra?.isConnected) raiz.style.setProperty('--fundo-fixo', `${Math.ceil(barra.getBoundingClientRect().height)}px`);
+  const preso = Math.max(0, ...[...(principal?.querySelectorAll(PRESOS) ?? [])].map((el) => el.getBoundingClientRect().height));
+  const solto = preso > innerHeight * MAXIMO_PRESO;
+  raiz.classList.toggle('topo-solto', solto);
+  raiz.style.setProperty('--altura-presa', `${solto ? 0 : Math.round(preso)}px`);
+}
+
+window.addEventListener('resize', pedirMedicao);
 
 /* ---------------------------------------------------------
    Ecrãs e navegação
    --------------------------------------------------------- */
 
+// O que cada endereço mostrou da última vez. Ao voltar a um separador sem nada ter mudado,
+// as barras dos Números não voltam a crescer, os números não voltam a contar do zero e as
+// listas não voltam a entrar em escada. O ecrã entra na mesma.
+const ultimaVisita = new Map();
+
 /**
  * Desenha um ecrã. Com { entrada: false } é o mesmo ecrã a redesenhar-se depois de um toque.
- * Aí a lista não volta a entrar em escada e os números contam a partir do valor que já
- * mostravam (antes), em vez de piscarem e recomeçarem do zero.
+ * Aí os números contam a partir do valor que já mostravam (antes), em vez de piscarem e
+ * recomeçarem do zero.
+ * As listas só entram em escada com { escada: true }, na primeira abertura do dia. Nas trocas
+ * de separador e de ecrã entram com o ecrã, de uma vez. As linhas novas sobem sozinhas na
+ * troca do mesmo ecrã (movimento.css, data-direcao mesmo).
  */
-function desenharRota(rota, { entrada = true, antes = null } = {}) {
+function desenharRota(rota, { entrada = true, antes = null, escada = false } = {}) {
   if (rota.nome !== 'sinais') ctx.recebidosAgora = null;
   if (SEPARADORES.includes(rota.nome)) ctx.voltarPara = hashDaRota(rota);
+  const visita = ultimaVisita.get(hashDaRota(rota));
+  if (entrada && visita?.doc === ctx.loja.doc) {
+    entrada = false;
+    antes = visita.valores;
+  }
   rotaAtual = rota;
   const ecra = ECRAS[rota.nome] ?? ECRAS.hoje;
   limpar(principal);
@@ -292,11 +419,14 @@ function desenharRota(rota, { entrada = true, antes = null } = {}) {
   document.title = `${ecra.titulo}, Menos Faltas`;
   atualizarCasca();
   principal.classList.toggle('sem-entrada', !entrada);
-  if (!entrada) {
-    principal.querySelectorAll('.lista-escada').forEach((el) => el.classList.remove('lista-escada'));
-    if (antes) principal.querySelectorAll('[data-contar]').forEach((el, i) => { if (antes[i] != null) el.dataset.de = antes[i]; });
-  }
+  if (!entrada || !escada) principal.querySelectorAll('.lista-escada').forEach((el) => el.classList.remove('lista-escada'));
+  if (!entrada && antes) principal.querySelectorAll('[data-contar]').forEach((el, i) => { if (antes[i] != null) el.dataset.de = antes[i]; });
   contarNumeros(principal);
+  ultimaVisita.set(hashDaRota(rota), {
+    doc: ctx.loja.doc,
+    valores: [...principal.querySelectorAll('[data-contar]')].map((el) => el.dataset.contar),
+  });
+  vigiarTopo();
   // O destaque de um toque que abriu o WhatsApp fica para quando a dona voltar.
   const d = ctx.destaque;
   if (!d?.aoVoltar || Date.now() > d.ate) ctx.destaque = null;
@@ -323,56 +453,211 @@ function reporCampos(valores) {
   });
 }
 
+/* ---------------------------------------------------------
+   O foco depois de redesenhar
+   --------------------------------------------------------- */
+
+/** Devolve o foco ao sítio equivalente do ecrã acabado de desenhar (ver lerFoco em dom.js). */
+function reporFoco(foco) {
+  if (!foco) return;
+  const alvo = alvoDoFoco(principal, foco) ?? principal.querySelector('h1');
+  if (!alvo) return;
+  // Um título só recebe foco com tabindex -1, e fica fora da ordem do Tab.
+  if (!alvo.matches('a[href], button, input, select, textarea, summary, [tabindex]')) alvo.setAttribute('tabindex', '-1');
+  alvo.focus({ preventScroll: true });
+  // Quem anda com o teclado vê sempre onde ficou o foco, fora do que está preso em cima e da
+  // barra de baixo. Com o dedo, a página não salta.
+  if (!foco.visivel) return;
+  const estilo = getComputedStyle(document.documentElement);
+  const r = alvo.getBoundingClientRect();
+  if (r.top < parseFloat(estilo.scrollPaddingTop) || r.bottom > innerHeight - parseFloat(estilo.scrollPaddingBottom)) {
+    alvo.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
+}
+
+/* ---------------------------------------------------------
+   Redesenhar o ecrã atual
+   --------------------------------------------------------- */
+
 /**
- * Desenha outra vez o ecrã atual, sem transição, mantendo o sítio e o foco.
+ * Desenha outra vez o ecrã atual, mantendo o sítio e o foco.
  * dados diz que os dados mudaram. Sem isso é só o relógio (de 5 em 5 minutos, ou a app
  * a voltar ao primeiro plano), e um formulário a meio não se toca.
- * aoVoltar desenha o visto que ficou guardado para quando a dona voltasse do WhatsApp.
+ * aoVoltar desenha o visto que ficou guardado para quando a dona voltasse do WhatsApp, e
+ * anuncia ao leitor de ecrã o que o quadro mostra agora.
+ * Depois de um toque num botão do ecrã (transicaoPedida), redesenha dentro de uma View
+ * Transition, com o ecrã quieto e só as linhas a mexer (movimento.css, data-direcao mesmo).
  */
 let pendente = null;
 function desenharAgora({ dados = false, aoVoltar = false } = {}) {
   if (aConfigurar) return;
+  const transicao = transicaoPedida;
   if (pendente) {
     pendente.dados ||= dados;
     pendente.aoVoltar ||= aoVoltar;
+    pendente.transicao ||= transicao;
     return;
   }
-  pendente = { dados, aoVoltar };
+  pendente = { dados, aoVoltar, transicao };
   // Fora do clique, para os links do WhatsApp abrirem antes de o cartão mudar.
   setTimeout(() => {
     const pedido = pendente;
     pendente = null;
     if (aConfigurar) return;
     if (sujo && !pedido.dados) return;
-    const y = window.scrollY;
-    const ativo = document.activeElement;
-    const idCartao = ativo?.closest?.('[data-id]')?.dataset.id;
-    const focoDentro = principal.contains(ativo);
-    const campos = sujo ? lerCampos() : null;
-    const antes = [...principal.querySelectorAll('[data-contar]')].map((el) => el.dataset.contar);
-    desenharRota(rotaAtual ?? lerRota(location.hash), { entrada: false, antes });
-    if (campos) reporCampos(campos);
-    if (pedido.aoVoltar && ctx.destaque?.aoVoltar) ctx.destaque = null;
-    window.scrollTo({ top: y });
-    if (focoDentro) {
-      const alvo = (idCartao && principal.querySelector(`[data-id="${CSS.escape(idCartao)}"] :is(.cartao-marcacao__acoes .botao, .cartao-marcacao__abrir)`))
-        || principal.querySelector('h1');
-      alvo?.focus({ preventScroll: true });
-    }
+    if (pedido.transicao && podeAnimarNoSitio()) redesenharComMovimento(pedido);
+    else redesenhar(pedido);
   }, 0);
+}
+
+function podeAnimarNoSitio() {
+  return typeof document.startViewTransition === 'function'
+    && !prefereMenosMovimento()
+    && document.visibilityState === 'visible'
+    && !document.querySelector('dialog[open]');
+}
+
+function redesenhar(pedido) {
+  const y = window.scrollY;
+  const foco = lerFoco(principal);
+  const campos = sujo ? lerCampos() : null;
+  const antes = [...principal.querySelectorAll('[data-contar]')].map((el) => el.dataset.contar);
+  const voltou = pedido.aoVoltar && ctx.destaque?.aoVoltar;
+  // O desenho do regresso do WhatsApp. A linha da marcação lembrada grava-se e acende agora
+  // (aEsperaDoRegresso em ecras/agenda.js), e não no desenho de quando a dona estava a sair.
+  ctx.desenhoDeRegresso = Boolean(voltou);
+  try {
+    desenharRota(rotaAtual ?? lerRota(location.hash), { entrada: false, antes });
+  } finally {
+    ctx.desenhoDeRegresso = false;
+  }
+  if (campos) reporCampos(campos);
+  if (voltou) ctx.destaque = null;
+  window.scrollTo({ top: y, behavior: 'instant' });
+  reporFoco(foco);
+  // De volta do WhatsApp, o quadro já passou para a pessoa seguinte. O leitor de ecrã ouve-o.
+  const aAnunciar = voltou ? principal.querySelector('[data-anunciar]')?.dataset.anunciar : null;
+  if (aAnunciar) ctx.anunciar(aAnunciar);
+}
+
+function redesenharComMovimento(pedido) {
+  const raiz = document.documentElement;
+  raiz.dataset.direcao = 'mesmo';
+  nomearBlocos();
+  const transicao = document.startViewTransition(() => {
+    redesenhar(pedido);
+    nomearBlocos();
+  });
+  transicao.ready.catch(() => {});
+  transicao.finished.catch(() => {}).finally(() => {
+    if (raiz.dataset.direcao === 'mesmo') delete raiz.dataset.direcao;
+    esquecerNomes();
+  });
+}
+
+// Os blocos do ecrã sem nome próprio (o cartão da demonstração, o aviso da cópia) ganham um
+// durante a troca, para subirem com os grupos em vez de saltarem de uma vez para o sítio novo.
+// Dois blocos com o mesmo nome estragavam a troca, por isso um nome repetido fica de fora.
+const NOMEADOS = 'data-nome-troca';
+
+function nomearBlocos() {
+  const blocos = [...principal.querySelectorAll(':scope > .pilha > *')]
+    .filter((el) => getComputedStyle(el).viewTransitionName === 'none');
+  const chaves = blocos.map((el) => nomeDeTroca('b', el.getAttribute('aria-labelledby') || el.getAttribute('aria-label') || el.className || el.tagName));
+  blocos.forEach((el, i) => {
+    if (chaves.indexOf(chaves[i]) !== chaves.lastIndexOf(chaves[i])) return;
+    el.style.viewTransitionName = chaves[i];
+    el.setAttribute(NOMEADOS, '');
+  });
+}
+
+function esquecerNomes() {
+  for (const el of principal.querySelectorAll(`[${NOMEADOS}]`)) {
+    el.style.viewTransitionName = '';
+    el.removeAttribute(NOMEADOS);
+  }
 }
 
 /** As alterações do formulário foram gravadas (ou deitadas fora). */
 ctx.formularioGravado = () => { sujo = false; };
 
+// A altura de onde a dona entrou no subecrã, para voltar lá (rolarNaTroca em dom.js).
+let memoriaRolar = null;
+
+/**
+ * A linha e o topo da ficha que crescem um para o outro nesta troca, para trocarEcra. Ao
+ * abrir, da linha tocada para o topo da ficha. Ao voltar, do topo da ficha para a mesma linha
+ * no ecrã redesenhado, se estiver à vista (trocarEcra confirma).
+ */
+function parDaFicha(de, para) {
+  const qual = parDaTroca({ de, para, origem });
+  if (!qual) return null;
+  // Uma linha da Agenda (hora, quem, estado) liga à linha da marcação na ficha, com a hora e o
+  // estado nos mesmos sítios. As outras (nome e detalhe) ligam ao nome no topo da ficha.
+  const qualTopo = origem.chave.classe === 'agenda-linha' ? 'linha' : 'cliente';
+  const topo = () => principal.querySelector(`[data-topo-ficha="${qualTopo}"]`);
+  // Uma linha do chão claro viaja com o fundo do chão, nos dois sentidos. As do quadro escuro
+  // não, que lá um retângulo claro abria um buraco no quadro.
+  const fundo = !origem.linha.closest?.('.painel');
+  if (qual === 'abrir' && origem.linha.isConnected) return { velho: origem.linha, novo: topo, fundo };
+  if (qual === 'voltar' && topo()) {
+    const { chave } = origem;
+    return {
+      fundo,
+      velho: topo(),
+      novo: () => {
+        const linhas = [...principal.querySelectorAll(`.${CSS.escape(chave.classe)}[data-id]`)];
+        return linhas[escolherLinha(linhas.map(chaveDaLinha), chave)] ?? null;
+      },
+    };
+  }
+  return null;
+}
+
 async function aoMudarHash() {
   if (aConfigurar) return;
   const nova = lerRota(location.hash);
+  // A direção vai tal como vem (frente, tras, lado, e na Agenda dia-frente e dia-tras) para o
+  // html[data-direcao] que escolhe o movimento.
   const direcao = direcaoEntre(rotaAtual, nova);
   sujo = false;
   if (!location.hash) history.replaceState(null, '', `${location.pathname}${location.search}#hoje`);
-  await trocarEcra(() => desenharRota(nova), { direcao });
-  principal.querySelector('h1')?.focus({ preventScroll: true });
+  // Entre dias da Agenda o ecrã é o mesmo. O foco fica na seta ou no dia em que a dona tocou.
+  const mesmoEcra = rotaAtual?.nome === nova.nome && nova.nome === 'agenda';
+  const foco = mesmoEcra ? lerFoco(principal) : null;
+  const de = rotaAtual ? hashDaRota(rotaAtual) : null;
+  const para = hashDaRota(nova);
+  const rolar = rolarNaTroca(memoriaRolar, {
+    direcao, de, para, y: window.scrollY,
+    entreSeparadores: SEPARADORES.includes(rotaAtual?.nome) && SEPARADORES.includes(nova.nome),
+  });
+  memoriaRolar = rolar.memoria;
+  const par = mesmoEcra ? null : parDaFicha(de, para);
+  // Quem volta da ficha com o teclado, para a altura onde estava, fica no link da linha de onde
+  // saiu. O título lá de cima ficava fora do ecrã e o Tab seguinte puxava a página para o topo.
+  const comTeclado = direcao === 'tras' && typeof rolar.rolarPara === 'number' && Boolean(lerFoco(principal)?.visivel);
+  await trocarEcra(() => {
+    desenharRota(nova);
+    if (foco) reporFoco(foco);
+  }, { direcao, rolarPara: rolar.rolarPara, par });
+  if (foco) return;
+  const linha = comTeclado ? linkAVista(par?.novo?.()) : null;
+  (linha ?? principal.querySelector('h1'))?.focus({ preventScroll: true });
+}
+
+/**
+ * O link para a ficha dentro da linha, se estiver à vista, fora do que está preso em cima e da
+ * barra de baixo. Sem linha, ou com ela fora de vista, devolve null e o foco fica no título.
+ */
+function linkAVista(linha) {
+  const link = linha?.matches?.('a[href^="#ficha/"]') ? linha : linha?.querySelector?.('a[href^="#ficha/"]');
+  if (!link) return null;
+  const estilo = getComputedStyle(document.documentElement);
+  const r = link.getBoundingClientRect();
+  const aVista = r.height > 0
+    && r.top >= parseFloat(estilo.scrollPaddingTop)
+    && r.bottom <= innerHeight - parseFloat(estilo.scrollPaddingBottom);
+  return aVista ? link : null;
 }
 
 /* ---------------------------------------------------------
@@ -453,7 +738,7 @@ function pedirArmazenamentoPersistente() {
 }
 
 async function arrancar() {
-  talvezAbertura();
+  const primeiraDoDia = talvezAbertura();
 
   if (modo.demo) {
     // A demonstração volta sempre ao início, com as datas relativas a hoje.
@@ -487,7 +772,7 @@ async function arrancar() {
   // Na app real, a ?comecar= já não interessa depois de configurada.
   if (modo.comecar !== null && !modo.demo) history.replaceState(null, '', `${location.pathname}${location.hash || '#hoje'}`);
   if (!location.hash) history.replaceState(null, '', `${location.pathname}${location.search}#hoje`);
-  desenharRota(lerRota(location.hash));
+  desenharRota(lerRota(location.hash), { escada: primeiraDoDia });
 }
 
 // Eventos ligados uma só vez. Durante a configuração, os ecrãs não se desenham.

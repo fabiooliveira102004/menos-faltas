@@ -7,6 +7,7 @@ import { formatarDia, formatarHora, formatarPrazo, diaLisboa, diasEntre, paraDat
 import { formatarValor, formatarEuros } from './contas.js';
 import { normalizarTelefone, formatarTelefone, mascararTelefone } from './telefone.js';
 import { REGRA_PADRAO, prazoDoSinal, valorDoSinal, pedeSinalNaProxima } from './regra.js';
+import { limiteParaDesmarcar, prazoParaDesmarcarPassou } from './lembretes.js';
 
 /**
  * Modelos originais. As variáveis ficam à vista da dona, entre chavetas.
@@ -19,83 +20,99 @@ export const MODELOS = Object.freeze({
     'Olá {nome}. Fica marcada a sua hora de {dia}, às {hora}, para {serviço}, no {espaço}. '
     + 'Se precisar de desmarcar, peço que avise até {horas} horas antes. Obrigada.',
   confirmacao_sinal:
-    'Olá {nome}. Tenho {dia}, às {hora}, para {serviço}. Para guardar a hora peço um sinal de {sinal} € '
-    + 'por MB WAY para o {mbway}, até {prazo}, com a descrição {ref}. O sinal é descontado no dia. '
+    'Olá {nome}. Tenho {dia}, às {hora}, para {serviço}. Para guardar a hora peço um adiantamento de {adiantamento} € '
+    + 'por MB WAY para o {mbway}, até {prazo}, com a descrição {ref}. O adiantamento é descontado no preço, no dia da marcação. '
     + 'Se desmarcar até {horas} horas antes, fica para outra marcação ou devolvo-o. '
-    + 'Se faltar ou desmarcar mais tarde, o sinal fica retido. '
+    + 'Se faltar ou desmarcar mais tarde, fico com o adiantamento. '
     + 'Assim que o receber, a marcação fica confirmada. Obrigada.',
   // Marcação feita já dentro das horas de aviso. Não se promete devolver o que a regra não deixa.
   confirmacao_sinal_em_cima:
-    'Olá {nome}. Tenho {dia}, às {hora}, para {serviço}. Para guardar a hora peço um sinal de {sinal} € '
-    + 'por MB WAY para o {mbway}, até {prazo}, com a descrição {ref}. O sinal é descontado no dia. '
+    'Olá {nome}. Tenho {dia}, às {hora}, para {serviço}. Para guardar a hora peço um adiantamento de {adiantamento} € '
+    + 'por MB WAY para o {mbway}, até {prazo}, com a descrição {ref}. O adiantamento é descontado no preço, no dia da marcação. '
     + 'Como a marcação é daqui a menos de {horas} horas, se não puder vir peço que avise o quanto antes. '
-    + 'Se faltar ou desmarcar, o sinal fica retido. '
+    + 'Se faltar ou desmarcar, fico com o adiantamento. '
     + 'Assim que o receber, a marcação fica confirmada. Obrigada.',
+  // O primeiro lembrete sai uns dias antes, ainda dentro do prazo para desmarcar, e diz até quando.
   lembrete:
-    'Olá {nome}. Lembro que amanhã, {dia}, às {hora}, tem marcação para {serviço} no {espaço}. '
-    + 'Pode responder SIM para confirmar? Se já não puder vir, diga-me agora, '
-    + 'que ainda consigo dar a hora a outra cliente. Obrigada.',
+    'Olá {nome}. Lembro a sua marcação de {dia}, às {hora}, para {serviço}, no {espaço}. '
+    + 'Pode responder SIM para confirmar? Se já não puder vir, peço que avise até {limite}, '
+    + 'para eu ainda conseguir dar a hora a outra pessoa. Obrigada.',
+  // Lembrete mandado depois de acabar o prazo para desmarcar. Não promete um prazo que já passou.
+  lembrete_em_cima:
+    'Olá {nome}. Lembro a sua marcação de {dia}, às {hora}, para {serviço}, no {espaço}. '
+    + 'Pode responder SIM para confirmar? Se já não puder vir, diga-me o quanto antes, '
+    + 'que ainda tento dar a hora a outra pessoa. Obrigada.',
+  // Na véspera, só a quem não respondeu ao primeiro.
+  lembrete_segundo:
+    'Olá {nome}. Amanhã, {dia}, às {hora}, tem marcação para {serviço}. '
+    + 'Ainda não tive resposta e quero guardar-lhe a hora. Pode confirmar com um SIM? '
+    + 'Se já não puder vir, diga-me, que ainda consigo dar a hora a outra pessoa. Obrigada.',
   lembrete_sinal:
-    'Olá {nome}. Ainda não recebi o sinal de {sinal} € por MB WAY para o {mbway}, com a descrição {ref}, '
+    'Olá {nome}. Ainda não recebi o adiantamento de {adiantamento} € por MB WAY para o {mbway}, com a descrição {ref}, '
     + 'para a sua hora de {dia}, às {hora}, para {serviço}. Se ainda quiser a hora, peço que o envie '
-    + 'assim que puder. Se já não puder vir, diga-me, que assim consigo dar a hora a outra cliente. Obrigada.',
+    + 'assim que puder. Se já não puder vir, diga-me, que assim consigo dar a hora a outra pessoa. Obrigada.',
   sinal_recebido:
-    'Olá {nome}. Recebi o sinal de {sinal} €. Fica confirmada a sua hora de {dia}, às {hora}, '
-    + 'para {serviço}, e o sinal é descontado no dia. Obrigada.',
+    'Olá {nome}. Recebi o adiantamento de {adiantamento} €. Fica confirmada a sua hora de {dia}, às {hora}, '
+    + 'para {serviço}, e o adiantamento é descontado no preço nesse dia. Obrigada.',
   desmarcou_a_tempo:
     'Olá {nome}. Fica desmarcada a sua hora de {dia}, às {hora}, para {serviço}. '
     + 'Obrigada por avisar a tempo. Quando quiser marcar outro dia, é só dizer.',
   desmarcou_a_tempo_com_sinal:
     'Olá {nome}. Fica desmarcada a sua hora de {dia}, às {hora}, para {serviço}. '
-    + 'Obrigada por avisar a tempo. O sinal de {sinal} € fica para a próxima marcação, ou devolvo-o, '
+    + 'Obrigada por avisar a tempo. O adiantamento de {adiantamento} € fica para a próxima marcação, ou devolvo-o, '
     + 'se preferir. Quando quiser marcar outro dia, é só dizer.',
-  // A dona escolheu devolver o sinal.
+  // A dona escolheu devolver o adiantamento.
   desmarcou_a_tempo_sinal_devolvido:
     'Olá {nome}. Fica desmarcada a sua hora de {dia}, às {hora}, para {serviço}. '
-    + 'Obrigada por avisar a tempo. Devolvo-lhe o sinal de {sinal} € por MB WAY. '
+    + 'Obrigada por avisar a tempo. Devolvo-lhe o adiantamento de {adiantamento} € por MB WAY. '
     + 'Quando quiser marcar outro dia, é só dizer.',
   desmarcou_tarde_com_sinal:
     'Olá {nome}. Fica desmarcada a sua hora de {dia}, às {hora}, para {serviço}. '
-    + 'Como o aviso chegou com menos de {horas} horas de antecedência, o sinal de {sinal} € fica retido, '
-    + 'como diz a regra de marcações. Da próxima vez que marcar, volto a pedir sinal. Obrigada pela compreensão.',
-  // Quando a regra não volta a pedir sinal a esta cliente (regra Ninguém ou cliente de confiança).
+    + 'Como o aviso chegou com menos de {horas} horas de antecedência, fico com o adiantamento de {adiantamento} €, '
+    + 'como diz a regra de marcações. Da próxima vez que marcar, volto a pedir um adiantamento. Obrigada pela compreensão.',
+  // Quando a regra não volta a pedir adiantamento a esta pessoa (regra Ninguém ou cliente de confiança).
   desmarcou_tarde_com_sinal_sem_pedido:
     'Olá {nome}. Fica desmarcada a sua hora de {dia}, às {hora}, para {serviço}. '
-    + 'Como o aviso chegou com menos de {horas} horas de antecedência, o sinal de {sinal} € fica retido, '
+    + 'Como o aviso chegou com menos de {horas} horas de antecedência, fico com o adiantamento de {adiantamento} €, '
     + 'como diz a regra de marcações. Obrigada pela compreensão.',
   desmarcou_tarde_sem_sinal:
     'Olá {nome}. Fica desmarcada a sua hora de {dia}, às {hora}, para {serviço}. '
-    + 'Como o aviso chegou com menos de {horas} horas de antecedência, já não consigo dar a hora a outra cliente. '
-    + 'Da próxima vez que marcar, peço um sinal de {sinal} € por MB WAY para guardar a hora. '
+    + 'Como o aviso chegou com menos de {horas} horas de antecedência, já não consigo dar a hora a outra pessoa. '
+    + 'Da próxima vez que marcar, peço um adiantamento de {adiantamento} € por MB WAY para guardar a hora. '
     + 'Obrigada pela compreensão.',
-  // Quando a regra não pede sinal a esta cliente (regra Ninguém ou cliente de confiança).
+  // Quando a regra não pede adiantamento a esta pessoa (regra Ninguém ou cliente de confiança).
   desmarcou_tarde_sem_pedido:
     'Olá {nome}. Fica desmarcada a sua hora de {dia}, às {hora}, para {serviço}. '
-    + 'Como o aviso chegou com menos de {horas} horas de antecedência, já não consigo dar a hora a outra cliente. '
+    + 'Como o aviso chegou com menos de {horas} horas de antecedência, já não consigo dar a hora a outra pessoa. '
     + 'Obrigada pela compreensão.',
 });
 
 /** Nome de cada mensagem para mostrar em Regra e mensagens, e o atalho das respostas rápidas. */
 export const DESCRICAO_MODELOS = Object.freeze({
   confirmacao: { titulo: 'Confirmação', atalho: null },
-  confirmacao_sinal: { titulo: 'Confirmação com sinal', atalho: '/sinal' },
-  confirmacao_sinal_em_cima: { titulo: 'Confirmação com sinal, marcada em cima da hora', atalho: null },
-  lembrete: { titulo: 'Lembrete da véspera', atalho: '/lembrete' },
-  lembrete_sinal: { titulo: 'Lembrete do sinal', atalho: null },
-  sinal_recebido: { titulo: 'Sinal recebido', atalho: null },
+  confirmacao_sinal: { titulo: 'Confirmação com adiantamento', atalho: '/adiantamento' },
+  confirmacao_sinal_em_cima: { titulo: 'Confirmação com adiantamento, marcada em cima da hora', atalho: null },
+  lembrete: { titulo: 'Lembrete, com pedido de confirmação', atalho: '/lembrete' },
+  lembrete_em_cima: { titulo: 'Lembrete depois do prazo para desmarcar', atalho: null },
+  lembrete_segundo: { titulo: 'Segundo lembrete, a quem não respondeu', atalho: '/confirmar' },
+  lembrete_sinal: { titulo: 'Lembrete do adiantamento', atalho: null },
+  sinal_recebido: { titulo: 'Adiantamento recebido', atalho: null },
   desmarcou_a_tempo: { titulo: 'Desmarcou a tempo', atalho: '/desmarcar' },
-  desmarcou_a_tempo_com_sinal: { titulo: 'Desmarcou a tempo, com sinal', atalho: null },
-  desmarcou_a_tempo_sinal_devolvido: { titulo: 'Desmarcou a tempo, com o sinal devolvido', atalho: null },
-  desmarcou_tarde_com_sinal: { titulo: 'Desmarcou em cima da hora, com sinal', atalho: null },
-  desmarcou_tarde_com_sinal_sem_pedido: { titulo: 'Desmarcou em cima da hora, com sinal e sem o voltar a pedir', atalho: null },
-  desmarcou_tarde_sem_sinal: { titulo: 'Desmarcou em cima da hora, sem sinal', atalho: null },
-  desmarcou_tarde_sem_pedido: { titulo: 'Desmarcou em cima da hora, sem sinal e sem o pedir', atalho: null },
+  desmarcou_a_tempo_com_sinal: { titulo: 'Desmarcou a tempo, com adiantamento', atalho: null },
+  desmarcou_a_tempo_sinal_devolvido: { titulo: 'Desmarcou a tempo, com o adiantamento devolvido', atalho: null },
+  desmarcou_tarde_com_sinal: { titulo: 'Desmarcou em cima da hora, com adiantamento', atalho: null },
+  desmarcou_tarde_com_sinal_sem_pedido: { titulo: 'Desmarcou em cima da hora, com adiantamento e sem o voltar a pedir', atalho: null },
+  desmarcou_tarde_sem_sinal: { titulo: 'Desmarcou em cima da hora, sem adiantamento', atalho: null },
+  desmarcou_tarde_sem_pedido: { titulo: 'Desmarcou em cima da hora, sem adiantamento e sem o pedir', atalho: null },
 });
 
 export const CHAVES_MODELOS = Object.freeze(Object.keys(MODELOS));
 
-/** Variáveis conhecidas, sem acentos (as chaves do objeto de valores). */
-export const VARIAVEIS = Object.freeze(['nome', 'dia', 'hora', 'servico', 'espaco', 'horas', 'sinal', 'mbway', 'prazo', 'ref']);
+/**
+ * Variáveis conhecidas, sem acentos (as chaves do objeto de valores). {adiantamento} chamava-se
+ * {sinal}, que continua a ser preenchida para os textos que a dona editou antes da troca.
+ */
+export const VARIAVEIS = Object.freeze(['nome', 'dia', 'hora', 'servico', 'espaco', 'horas', 'adiantamento', 'mbway', 'prazo', 'ref', 'limite']);
 
 const PADRAO_VARIAVEL = /\{([^{}\s]+)\}/g;
 
@@ -116,6 +133,8 @@ export function preencher(modelo, valores) {
   return String(modelo).replace(PADRAO_VARIAVEL, (inteiro, nome) => {
     const v = normalizados[semAcentos(nome)];
     if (v === null || v === undefined || v === '') return inteiro;
+    // {Dia} com maiúscula, no início de uma frase, põe o valor com maiúscula ("Sábado, 12 de dezembro").
+    if (/^\p{Lu}/u.test(nome)) return String(v).replace(/^./u, (c) => c.toUpperCase());
     return String(v);
   });
 }
@@ -263,10 +282,13 @@ export function valoresDaMarcacao({ marcacao, cliente, servico, espaco, regra, a
     servico: nomeDoServicoNaFrase(servico?.nome),
     espaco: String(espaco?.nome ?? '').trim(),
     horas: String(r.horasAviso),
+    adiantamento: formatarValor(sinalCent),
+    // O nome antigo de {adiantamento}, para os textos editados pela dona antes da troca.
     sinal: formatarValor(sinalCent),
     mbway: mbwayParaTexto(espaco?.mbway),
     prazo: prazo ? formatarPrazo(prazo, agora) : '',
     ref: marcacao?.sinal?.ref ?? '',
+    limite: marcacao?.inicio ? formatarPrazo(limiteParaDesmarcar(marcacao, r), agora) : '',
   };
 }
 
@@ -277,10 +299,10 @@ const horasEntreMomentos = (a, b) => (paraData(b).getTime() - paraData(a).getTim
  * A mensagem que serve de facto a esta marcação. A app pede a mensagem "de sempre" e o núcleo
  * troca-a quando o caso o pede.
  * - confirmacao_sinal numa marcação que já está dentro das horas de aviso passa a
- *   confirmacao_sinal_em_cima, que não promete devolver o sinal.
+ *   confirmacao_sinal_em_cima, que não promete devolver o adiantamento.
  * - desmarcou_tarde_sem_sinal passa a desmarcou_tarde_sem_pedido e desmarcou_tarde_com_sinal a
- *   desmarcou_tarde_com_sinal_sem_pedido quando a regra não volta a pedir sinal a esta cliente
- *   (regra Ninguém ou cliente de confiança), para não prometer um sinal que não vem.
+ *   desmarcou_tarde_com_sinal_sem_pedido quando a regra não volta a pedir adiantamento a esta pessoa
+ *   (regra Ninguém ou cliente de confiança), para não prometer um adiantamento que não vem.
  * - desmarcou_a_tempo e desmarcou_a_tempo_com_sinal passam a desmarcou_a_tempo_sinal_devolvido
  *   quando o sinal da marcação já está como devolvido.
  * @param {string} chave
@@ -290,6 +312,11 @@ const horasEntreMomentos = (a, b) => (paraData(b).getTime() - paraData(a).getTim
 export function chaveEfetiva(chave, contexto = {}) {
   const r = { ...REGRA_PADRAO, ...contexto.regra };
   const m = contexto.marcacao;
+  // Se a dona editou o lembrete e não a versão para depois do prazo, fica o texto dela.
+  const usaOEditado = foiEditado('lembrete', contexto.textos) && !foiEditado('lembrete_em_cima', contexto.textos);
+  if (chave === 'lembrete' && m?.inicio && !usaOEditado && prazoParaDesmarcarPassou(m, r, contexto.agora ?? new Date())) {
+    return 'lembrete_em_cima';
+  }
   if (chave === 'confirmacao_sinal' && m?.inicio) {
     const desde = m.sinal?.pedidoEm ?? contexto.agora ?? new Date();
     if (horasEntreMomentos(desde, m.inicio) < r.horasAviso) return 'confirmacao_sinal_em_cima';
@@ -317,7 +344,7 @@ export function acertarDiaDoLembrete(texto, inicio, agora = new Date()) {
   if (dif === 1) return texto;
   const troca = dif === 0 ? 'hoje' : '{dia}';
   return String(texto).replace(/(^|[^\p{L}])([Aa])manhã, (\{dia\})/gu, (_, antes, a) => {
-    const t = a === 'A' ? troca[0].toUpperCase() + troca.slice(1) : troca;
+    const t = a === 'A' ? (troca === '{dia}' ? '{Dia}' : troca[0].toUpperCase() + troca.slice(1)) : troca;
     return `${antes}${t}`;
   });
 }
@@ -352,9 +379,9 @@ export function montarMensagem(chave, contexto) {
  * Que resposta dar a quem desmarca.
  * @param {object} p
  * @param {boolean} p.aTempo
- * @param {boolean} p.comSinal sinal recebido nesta marcação
- * @param {boolean} [p.devolvido] a dona devolve o sinal (só conta numa desmarcação a tempo)
- * @param {object} [p.regra] e p.cliente, para saber se a regra volta a pedir sinal a esta cliente
+ * @param {boolean} p.comSinal adiantamento recebido nesta marcação
+ * @param {boolean} [p.devolvido] a dona devolve o adiantamento (só conta numa desmarcação a tempo)
+ * @param {object} [p.regra] e p.cliente, para saber se a regra volta a pedir adiantamento a esta pessoa
  *   (não com a regra Ninguém nem a uma cliente de confiança)
  * @param {object|null} [p.cliente]
  * @param {boolean} [p.pedeSinal] para forçar a resposta, por cima da regra e da cliente
@@ -389,8 +416,8 @@ export function linkWhatsApp(numero, texto) {
  */
 export function textoQueroIsto(nomeEspaco = null) {
   return nomeEspaco
-    ? `Olá Fábio. Vi a demonstração do Menos Faltas feita para ${nomeEspaco} e quero isto no meu estúdio.`
-    : 'Olá Fábio. Vi a demonstração do Menos Faltas e quero isto no meu estúdio.';
+    ? `Olá Fábio. Vi a demonstração do Menos Faltas feita para ${nomeEspaco} e quero isto no meu negócio.`
+    : 'Olá Fábio. Vi a demonstração do Menos Faltas e quero isto no meu negócio.';
 }
 
 // A regra em três tamanhos.
@@ -401,13 +428,13 @@ function descricaoDoSinal(r) {
 
 /**
  * Regra curta para a bio do Instagram.
- * "Marcações por mensagem. Clientes novas deixam sinal de 10 € por MB WAY. Desmarcações até 24 h antes."
+ * "Marcações por mensagem. Quem marca pela primeira vez deixa um adiantamento de 10 € por MB WAY. Desmarcações até 24 h antes."
  */
 export function regraParaBio(regra) {
   const r = { ...REGRA_PADRAO, ...regra };
   const partes = ['Marcações por mensagem.'];
-  if (r.pedirA === 'novas_e_faltosas') partes.push(`Clientes novas deixam sinal de ${descricaoDoSinal(r)} por MB WAY.`);
-  if (r.pedirA === 'todas') partes.push(`Sinal de ${descricaoDoSinal(r)} por MB WAY para guardar a hora.`);
+  if (r.pedirA === 'novas_e_faltosas') partes.push(`Quem marca pela primeira vez deixa um adiantamento de ${descricaoDoSinal(r)} por MB WAY.`);
+  if (r.pedirA === 'todas') partes.push(`Adiantamento de ${descricaoDoSinal(r)} por MB WAY para guardar a hora.`);
   partes.push(`Desmarcações até ${r.horasAviso} h antes.`);
   return partes.join(' ');
 }
@@ -423,8 +450,8 @@ export function regraParaSaudacao(regra, assinatura = 'obrigada') {
     'Olá, obrigada pela mensagem.',
     'Para marcar, diga o serviço e o dia que prefere.',
   ];
-  if (r.pedirA === 'novas_e_faltosas') partes.push(`Às clientes novas peço um sinal de ${descricaoDoSinal(r)} por MB WAY, descontado no dia.`);
-  if (r.pedirA === 'todas') partes.push(`Para guardar a hora peço um sinal de ${descricaoDoSinal(r)} por MB WAY, descontado no dia.`);
+  if (r.pedirA === 'novas_e_faltosas') partes.push(`A quem marca pela primeira vez peço um adiantamento de ${descricaoDoSinal(r)} por MB WAY, descontado no preço no dia da marcação.`);
+  if (r.pedirA === 'todas') partes.push(`Para guardar a hora peço um adiantamento de ${descricaoDoSinal(r)} por MB WAY, descontado no preço no dia da marcação.`);
   partes.push(`Se precisar de desmarcar, avise até ${r.horasAviso} horas antes.`);
   return aplicarAssinatura(partes.join(' '), assinatura);
 }
@@ -440,22 +467,22 @@ export function regraParaSaudacao(regra, assinatura = 'obrigada') {
 export function regraCompleta(regra, espaco = {}) {
   const r = { ...REGRA_PADRAO, ...regra };
   const nome = String(espaco?.nome ?? '').trim();
-  const sinal = descricaoDoSinal(r);
+  const valor = descricaoDoSinal(r);
   const h = r.horasAviso;
   const paragrafos = [];
   paragrafos.push(nome ? `${nome}. Regra de marcações.` : 'Regra de marcações.');
   if (r.pedirA === 'ninguem') {
-    paragrafos.push(`Se precisar de desmarcar, peço que avise até ${h} horas antes, para a hora poder ir para outra cliente.`);
+    paragrafos.push(`Se precisar de desmarcar, peço que avise até ${h} horas antes, para a hora poder ir para outra pessoa.`);
   } else {
     paragrafos.push(r.pedirA === 'todas'
-      ? `Para guardar a hora, peço um sinal de ${sinal} por MB WAY, com a descrição que indico na mensagem. O sinal é descontado no dia.`
-      : `Às clientes novas, e a quem já faltou ou desmarcou em cima da hora, peço um sinal de ${sinal} por MB WAY para guardar a hora, com a descrição que indico na mensagem. O sinal é descontado no dia. Às clientes habituais que nunca faltaram não peço sinal.`);
-    paragrafos.push(`Se desmarcar até ${h} horas antes, o sinal fica para outra marcação ou devolvo-o, como preferir.`);
-    paragrafos.push(`Se faltar ou desmarcar com menos de ${h} horas de antecedência, o sinal fica retido.`);
-    paragrafos.push('Se for eu a desmarcar, devolvo-lhe o sinal por inteiro. Isto não lhe tira nenhum direito que a lei lhe dê.');
-    if (r.pedirA === 'novas_e_faltosas') paragrafos.push('Quem faltar ou desmarcar em cima da hora passa a deixar sinal nas marcações seguintes.');
+      ? `Para guardar a hora, peço um adiantamento de ${valor} por MB WAY, com a descrição que indico na mensagem. O adiantamento é descontado no preço, no dia da marcação.`
+      : `A quem marca pela primeira vez, e a quem já faltou ou desmarcou em cima da hora, peço um adiantamento de ${valor} por MB WAY para guardar a hora, com a descrição que indico na mensagem. O adiantamento é descontado no preço, no dia da marcação. A quem já cá vem e nunca faltou não peço adiantamento.`);
+    paragrafos.push(`Se desmarcar até ${h} horas antes, o adiantamento fica para outra marcação ou devolvo-o, como preferir.`);
+    paragrafos.push(`Se faltar ou desmarcar com menos de ${h} horas de antecedência, fico com o adiantamento.`);
+    paragrafos.push('Se for eu a desmarcar, devolvo-lhe o adiantamento por inteiro. Isto não lhe tira nenhum direito que a lei lhe dê.');
+    if (r.pedirA === 'novas_e_faltosas') paragrafos.push('Quem faltar ou desmarcar em cima da hora passa a deixar um adiantamento nas marcações seguintes.');
   }
-  paragrafos.push('Para gerir as marcações, guardo o nome, o telemóvel e as marcações de cada cliente, incluindo as faltas. Pode pedir a qualquer momento para ver ou apagar estes dados.');
+  paragrafos.push('Para gerir as marcações, guardo o nome, o telemóvel e as marcações de cada pessoa, incluindo as faltas. Pode pedir a qualquer momento para ver ou apagar estes dados.');
   paragrafos.push('Obrigada pela compreensão.');
   return aplicarAssinatura(paragrafos.join('\n\n'), espaco?.assinatura);
 }

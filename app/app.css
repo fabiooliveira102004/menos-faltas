@@ -18,6 +18,7 @@
 }
 
 .marca__nome {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -46,49 +47,7 @@
   font-size: var(--texto-pequeno);
 }
 
-/* ---------- Cartão de marcação ---------- */
-
-.cartao-marcacao__quando {
-  margin-bottom: 2px;
-  color: var(--cor-tinta-3);
-  font-size: var(--texto-pequeno);
-  font-weight: var(--peso-forte);
-}
-
-.cartao-marcacao__linha {
-  margin-top: var(--esp-2);
-  color: var(--cor-tinta-2);
-  font-size: var(--texto-menor);
-  font-variant-numeric: tabular-nums;
-  --tamanho-icone: 16px;
-}
-
-.cartao-marcacao__linha .icone {
-  vertical-align: -3px;
-}
-
-.cartao-marcacao__prazo {
-  display: flex;
-  align-items: center;
-  gap: var(--esp-1);
-  margin-top: 2px;
-}
-
-/* O visto que se desenha no canto do cartão depois de um toque. */
-.cartao-marcacao__visto {
-  position: absolute;
-  top: var(--esp-3);
-  right: var(--esp-3);
-  width: 28px;
-  height: 28px;
-  color: var(--cor-verde-tinta);
-  pointer-events: none;
-}
-
-.cartao-marcacao__visto .visto-desenho {
-  width: 100%;
-  height: 100%;
-}
+/* ---------- Botões de fecho ---------- */
 
 /* Os botões de fecho (Veio, Faltou, Desmarcou) comportam-se como os outros botões do cartão. */
 .fecho {
@@ -101,10 +60,6 @@
 .fecho > .botao {
   flex: 1 1 0;
   min-width: max-content;
-}
-
-.cartao-marcacao__acoes > .fecho {
-  flex: 1 1 100%;
 }
 
 /* ---------- Hoje ---------- */
@@ -212,6 +167,48 @@
   font-weight: var(--peso-medio);
 }
 
+/* Os avisos que vão e vêm enquanto a dona preenche (outra marcação à mesma hora, prazo curto)
+   chegam e saem como os erros dos campos, em cerca de 150 ms com um deslize de 4 px, e saem
+   em 100 ms. O display passa com allow-discrete, para a saída se ver antes de o [hidden] o tirar. */
+.aviso--vivo {
+  transition-property: opacity, transform, display;
+  transition-duration: var(--dur-rapida);
+  transition-timing-function: var(--curva-saida);
+  transition-behavior: allow-discrete;
+}
+
+.aviso--vivo[hidden] {
+  opacity: 0;
+  transform: translateY(-4px);
+  transition-duration: var(--dur-instante);
+  transition-timing-function: var(--curva-entrada);
+}
+
+@starting-style {
+  .aviso--vivo:not([hidden]) {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* Menos movimento. Sem o deslize. O base.css põe as durações a 1 ms com !important. */
+@media (prefers-reduced-motion: reduce) {
+  .aviso.aviso--vivo {
+    transform: none;
+    transition-duration: 150ms !important;
+  }
+
+  .aviso.aviso--vivo[hidden] {
+    transition-duration: 100ms !important;
+  }
+
+  @starting-style {
+    .aviso.aviso--vivo:not([hidden]) {
+      transform: none;
+    }
+  }
+}
+
 /* ---------- Ficha ---------- */
 
 .ficha-cliente {
@@ -221,46 +218,46 @@
 }
 
 .ficha-cliente__nome {
-  font-size: var(--titulo-3);
+  font-size: 1.75rem;
   font-weight: var(--peso-negrito);
-  letter-spacing: var(--espacamento-titulo);
   line-height: var(--entrelinha-titulo);
-}
-
-.ficha-servico {
-  font-size: var(--texto-destaque);
-  font-weight: var(--peso-forte);
-}
-
-.info {
-  display: flex;
-  align-items: center;
-  gap: var(--esp-2);
-  color: var(--cor-tinta-2);
-  font-size: var(--texto-menor);
-}
-
-.info .icone {
-  flex-shrink: 0;
-  color: var(--cor-tinta-3);
+  overflow-wrap: anywhere;
 }
 
 .ficha-fim {
-  margin-top: var(--esp-6);
-  padding-top: var(--esp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  margin-top: var(--esp-2);
+  padding-top: var(--esp-2);
   border-top: 1px solid var(--cor-linha);
 }
 
+/* Apagar serviço, nas Definições. */
 .botao.texto-erro {
   color: var(--cor-perigo);
 }
 
 /* ---------- Regra e mensagens ---------- */
 
+/* Cada tamanho da regra sem cartão, com uma só caixa (o texto), separado do seguinte por
+   um filete. */
+.texto-copiar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+}
+
+.texto-copiar + .texto-copiar {
+  margin-top: var(--esp-5);
+  padding-top: var(--esp-5);
+  border-top: 1px solid var(--cor-linha);
+}
+
 .texto-copiar__titulo {
-  font-size: var(--texto-corpo);
-  font-weight: var(--peso-forte);
-  letter-spacing: 0;
+  font-size: 1.125rem;
+  font-weight: var(--peso-negrito);
+  line-height: 1.2;
 }
 
 .texto-copiar__texto {
@@ -289,12 +286,9 @@
 }
 
 .passo-a-passo li::marker {
-  color: var(--cor-verde-tinta);
+  color: var(--cor-tinta);
   font-weight: var(--peso-negrito);
-}
-
-ol.passo-a-passo.cartao {
-  padding-left: calc(var(--esp-4) + var(--esp-5));
+  font-variant-numeric: tabular-nums;
 }
 
 code {
@@ -309,6 +303,36 @@ code {
 
 .lista__vazia {
   padding: var(--esp-4);
+}
+
+/* O aviso de cima sem caixa, só o ícone e o texto, com um filete por baixo. */
+.aviso.definicoes__nota {
+  padding: 0 0 var(--esp-4);
+  border: 0;
+  border-bottom: 1px solid var(--cor-linha);
+  border-radius: 0;
+  background: transparent;
+}
+
+.definicoes__copia {
+  font-weight: var(--peso-medio);
+}
+
+/* Um botão sozinho na linha parte o texto com a letra grande, em vez de sair do ecrã. */
+.definicoes .botoes > .botao:only-child {
+  min-width: 0;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+/* Depois de mexer num campo, Gravar alterações fica preso em baixo, por cima da barra, até ao
+   fim do formulário. Entra de baixo, uma vez. */
+.definicoes__formulario--mudado > .definicoes__gravar {
+  position: sticky;
+  bottom: calc(var(--altura-barra) + var(--seguro-baixo) + var(--esp-3));
+  z-index: 2;
+  box-shadow: var(--sombra-2);
+  animation: escada-entra var(--dur-lenta) var(--curva-saida) backwards;
 }
 
 .versao {
@@ -327,11 +351,25 @@ code {
 }
 
 .config__titulo {
-  margin-top: var(--esp-2);
+  margin: 0;
   font-size: var(--titulo-2);
   font-weight: var(--peso-negrito);
   letter-spacing: var(--espacamento-titulo);
   line-height: var(--entrelinha-titulo);
+  text-wrap: balance;
+}
+
+/* O passo de acrescentar uma falta, num bloco branco sem sombra. */
+.config__acrescentar {
+  padding: var(--esp-4);
+  border: 1px solid var(--cor-linha);
+  border-radius: var(--raio-2);
+  background: var(--cor-superficie);
+}
+
+.config__total {
+  font-size: var(--texto-menor);
+  font-weight: var(--peso-forte);
 }
 
 .config__titulo:focus {
@@ -429,25 +467,13 @@ code {
    botão do menu, e o símbolo ficava 8 px para fora da margem. */
 .cabecalho:not(.cabecalho--compacto) .marca {
   margin-left: var(--esp-2);
+  /* Um nome de negócio comprido acaba em reticências antes do menu, que fica sempre inteiro. */
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
-/* Um botão sozinho no cartão (Desmarcou de quem já confirmou) fica à esquerda, do tamanho dele. */
-.cartao-marcacao__acoes > .botao:only-child {
-  flex: 0 0 auto;
-}
-
-/* Ficha. A linha separa a secção de cima do Como correu, e não o título dos botões. */
-.ficha-como-correu {
-  margin-top: var(--esp-2);
-  padding-top: var(--esp-4);
-  border-top: 1px solid var(--cor-linha);
-}
-
-.ficha-como-correu > .seccao-titulo {
-  margin-top: 0;
-}
-
-/* A linha do tempo acaba no último ponto. Cada passo desenha o traço até ao seguinte. */
+/* A linha do tempo acaba no último ponto. Cada passo desenha o traço até ao seguinte, com um
+   respiro de 4 px antes e depois de cada quadrado de 12 px. */
 .linha-tempo::before {
   display: none;
 }
@@ -455,9 +481,9 @@ code {
 .linha-tempo__passo:not(:last-child)::after {
   content: "";
   position: absolute;
-  top: 18px;
-  bottom: calc(var(--esp-4) * -1 - 5px);
-  left: calc(var(--esp-6) * -1 + 6px);
+  top: 20px;
+  bottom: calc(var(--esp-4) * -1);
+  left: calc(var(--esp-6) * -1 + 5.25px);
   width: 1.5px;
   background: var(--cor-linha-forte);
 }
@@ -482,7 +508,7 @@ code {
   text-align: center;
 }
 
-/* Configuração. O resumo final usa o traço curto da montra, e não as bolas do navegador. */
+/* Configuração. O resumo final usa um traço curto de tinta, e não as bolas do navegador. */
 .config__resumo {
   list-style: none;
   padding-left: 0;
@@ -501,14 +527,12 @@ code {
   width: 10px;
   height: 2px;
   border-radius: 1px;
-  background: var(--cor-verde);
+  background: var(--cor-tinta);
 }
 
+/* Sem faltas acrescentadas, uma frase simples. O tracejado fica só para a marcação por fechar. */
 .config__sem-faltas {
-  padding: var(--esp-3) var(--esp-4);
-  border: 1.5px dashed var(--cor-controlo);
-  border-radius: var(--raio-2);
-  text-align: center;
+  padding: var(--esp-1) 0;
 }
 
 /* Números nos primeiros dias da regra. Sem verde, porque ainda não há nada para comparar. */
@@ -526,4 +550,57 @@ code {
   font-weight: var(--peso-negrito);
   letter-spacing: -0.01em;
   line-height: 1.25;
+}
+
+/* ---------- Escolhas em lista ---------- */
+
+/* Uma linha inteira por opção, o nome por cima e a explicação por baixo, para nada sair do ecrã.
+   O tipo de negócio na configuração, A quem se pede e o Nível de uso. A cor da marcada vem do
+   quadro.css, como a das outras escolhas. */
+.escolhas--lista {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: var(--esp-2);
+}
+
+.escolhas--lista > .escolha {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  min-height: 3.5rem;
+  padding: var(--esp-2) var(--esp-4) var(--esp-2) 2.75rem;
+  border-radius: var(--raio-2);
+  white-space: normal;
+  font-size: var(--texto-corpo);
+  line-height: 1.25;
+}
+
+.escolhas--lista > .escolha .escolha__extra {
+  font-size: var(--texto-menor);
+  font-weight: var(--peso-normal);
+}
+
+/* O visto fica numa coluna à esquerda, e quando não está marcado vê-se o círculo vazio. */
+.escolhas--lista > .escolha::after {
+  content: "";
+  position: absolute;
+  left: var(--esp-4);
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  margin-top: -9px;
+  border: 1.5px solid var(--cor-controlo);
+  border-radius: 50%;
+  /* O círculo troca de cor com a escolha, e o visto chega dentro dele com a mola rápida. */
+  transition: border-color var(--dur-rapida) var(--curva-padrao);
+}
+
+.escolhas--lista > .escolha:has(> input:checked)::before {
+  position: absolute;
+  left: calc(var(--esp-4) + 2px);
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0;
 }

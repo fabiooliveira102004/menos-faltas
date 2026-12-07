@@ -1,20 +1,50 @@
 // Autor: Fábio Daniel Araújo Oliveira
-// Ecrã Números. A frase simples por cima, as barras que crescem, as duas colunas (quatro
-// semanas antes e desde a regra), a taxa de faltas quando há marcações suficientes,
-// Enviar resumo ao Fábio (só totais) e as faltas uma a uma, com Corrigir.
+// Ecrã Números. Em cima, a frase do momento (quando a comparação fica pronta, ou o resultado
+// depois de fechada), as barras dos euros perdidos e das faltas, Todos os números numa tabela
+// que se abre, as faltas uma a uma em linhas como as da Agenda (com Corrigir) e, depois das
+// quatro semanas, Enviar resumo ao Fábio (só totais). No primeiro dia, sem nada para comparar,
+// fica só a frase e o dia em que a comparação fica pronta.
 
 import {
   calcularNumeros, gerarResumo, linkWhatsApp, formatarEuros, formatarDiaCurto,
-  DIAS_DO_PERIODO, noPeriodo, paraData, somarDias,
+  DIAS_DO_PERIODO, noPeriodo, paraData, somarDias, diaLisboa, MESES,
 } from '../../nucleo/index.js';
 import { h, icone, botaoWhatsApp } from '../dom.js';
 import { cabecalhoPrincipal, seccao, vazio } from './comum.js';
 import { abrirCorrigirFalta } from '../nova.js';
-import { plural, frequenciaDeFaltas } from '../logica.js';
+import { plural } from '../logica.js';
+import { FABIO_WHATSAPP } from '../config.js';
 
 // Antes disto, a comparação com quatro semanas inteiras não quer dizer nada.
-const DIAS_PARA_COMPARAR = 7;
-import { FABIO_WHATSAPP } from '../config.js';
+export const DIAS_PARA_COMPARAR = 7;
+
+/**
+ * Em que altura está a regra, para os Números saberem o que dizer.
+ * 'antes' ainda não começou, 'cedo' começou há menos de DIAS_PARA_COMPARAR dias,
+ * 'a-decorrer' até às quatro semanas, 'fechada' depois delas.
+ */
+export function faseDosNumeros(n) {
+  if (!n.comecou) return 'antes';
+  if (n.diasDesdeInicio < DIAS_PARA_COMPARAR) return 'cedo';
+  if (!n.quatroSemanasPassaram) return 'a-decorrer';
+  return 'fechada';
+}
+
+/** O dia em que a comparação fica pronta, "amanhã" ou "a 6 de janeiro". */
+export function quandoFicaPronta(n) {
+  const faltam = DIAS_DO_PERIODO - n.diasDesdeInicio;
+  return faltam === 1 ? 'amanhã' : `a ${formatarDiaCurto(n.periodos.depois.fim)}`;
+}
+
+/** Quantas vezes faltam, curto para caber numa coluna, "1 em 12", "8 em 10", "Nenhuma" ou "Todas". */
+export function frequenciaCurta(taxa) {
+  if (taxa === null || taxa === undefined) return '';
+  if (taxa <= 0) return 'Nenhuma';
+  if (taxa >= 1) return 'Todas';
+  // Acima de metade, "1 em N" arredonda mal (80 % dava todas). Fica em dez, sem chegar a todas.
+  if (taxa > 0.5) return `${Math.min(9, Math.round(taxa * 10))} em 10`;
+  return `1 em ${Math.round(1 / taxa)}`;
+}
 
 // Uma métrica com as duas barras. O maior dos dois valores enche a barra toda.
 function metrica(nome, antes, depois, formatar, rotuloDepois) {
@@ -24,24 +54,85 @@ function metrica(nome, antes, depois, formatar, rotuloDepois) {
     h('span', { class: 'comparacao__trilho', 'aria-hidden': 'true' }, h('span', { class: 'comparacao__enchimento', style: `--valor: ${(valor / maior).toFixed(3)}` })),
     h('span', { class: 'comparacao__numero' }, formatar(valor)));
   return h('div', { class: 'comparacao__metrica' },
-    h('p', { class: 'comparacao__nome' }, nome),
+    h('h2', { class: 'comparacao__nome' }, nome),
     barra('4 semanas antes', antes, false),
     barra(rotuloDepois, depois, true));
 }
 
-function coluna(titulo, t, bom) {
-  const dd = (valor, melhor) => h('dd', { class: melhor ? 'texto-bom' : null }, valor);
+// Os números todos, uma linha por medida, antes e depois lado a lado. As cabeças são curtas para
+// as colunas caberem a 360 px com a letra grande.
+function tabela(n, comparar) {
+  const a = n.antes;
+  const d = n.depois;
   const linhas = [
-    ['Faltas', String(t.faltas), bom && t.faltas < bom.faltas],
-    ['Desmarcações em cima da hora', String(t.desmarcacoesTarde), bom && t.desmarcacoesTarde < bom.desmarcacoesTarde],
-    ['Euros perdidos', formatarEuros(t.perdidoCent), bom && t.perdidoCent < bom.perdidoCent],
-    ['Pagos pelos sinais retidos', formatarEuros(t.seguradoCent), bom && t.seguradoCent > 0],
-    ['Sinais recebidos', t.sinaisRecebidos ? `${plural(t.sinaisRecebidos, 'sinal', 'sinais')}, ${formatarEuros(t.sinaisRecebidosCent)}` : '0', bom && t.sinaisRecebidos > 0],
+    ['Faltas', String(a.faltas), String(d.faltas), d.faltas < a.faltas],
+    ['Desmarcações em cima da hora', String(a.desmarcacoesTarde), String(d.desmarcacoesTarde), d.desmarcacoesTarde < a.desmarcacoesTarde],
+    ['Adiantamentos recebidos', String(a.sinaisRecebidos), String(d.sinaisRecebidos), d.sinaisRecebidos > 0],
+    ['Valor dos adiantamentos', formatarEuros(a.sinaisRecebidosCent), formatarEuros(d.sinaisRecebidosCent), d.sinaisRecebidosCent > 0],
+    ['Adiantamentos que ficaram consigo', formatarEuros(a.seguradoCent), formatarEuros(d.seguradoCent), d.seguradoCent > 0],
   ];
-  if (t.taxa !== null) linhas.push(['Quantas vezes faltam', frequenciaDeFaltas(t.taxa), bom && bom.taxa !== null && t.taxa < bom.taxa]);
-  return h('section', { class: 'colunas__coluna' },
-    h('h3', { class: 'colunas__titulo' }, titulo),
-    h('dl', { class: 'colunas__lista' }, linhas.map(([nome, valor, melhor]) => h('div', {}, h('dt', {}, nome), dd(valor, melhor)))));
+  if (a.taxa !== null && d.taxa !== null) {
+    linhas.push(['Quantas vezes faltam', frequenciaCurta(a.taxa), frequenciaCurta(d.taxa), d.taxa < a.taxa]);
+  }
+  return h('table', { class: 'tabela-numeros' },
+    h('thead', {}, h('tr', {},
+      h('th', { scope: 'col' }, h('span', { class: 'so-leitor' }, 'Medida')),
+      h('th', { scope: 'col' }, 'Antes'),
+      h('th', { scope: 'col' }, 'Depois'))),
+    h('tbody', {}, linhas.map(([nome, antes, depois, melhor]) => h('tr', {},
+      h('th', { scope: 'row' }, nome),
+      h('td', {}, antes),
+      h('td', { class: comparar && melhor ? 'texto-bom' : null }, depois)))));
+}
+
+// Uma falta, como uma linha da Agenda. O dia na coluna da hora, quem e o serviço ao meio e o
+// estado à direita. A linha toda abre o Corrigir.
+function linhaFalta(ctx, p, n) {
+  const { loja } = ctx;
+  const servico = loja.servico(p.servicoId);
+  const cliente = p.clienteId ? loja.cliente(p.clienteId) : null;
+  const antes = noPeriodo(p.data, n.periodos.antes);
+  const fora = !antes && !noPeriodo(p.data, n.periodos.depois);
+  const emCima = p.tipo !== 'faltou';
+  const nome = cliente?.nome ?? (p.clienteId ? 'Dados apagados' : servico?.nome ?? 'Falta registada');
+  const detalhe = [
+    p.clienteId ? servico?.nome : null,
+    formatarEuros(p.valorCent),
+    emCima ? 'em cima da hora' : null,
+    antes ? 'antes da regra' : fora ? 'fora da comparação' : null,
+  ].filter(Boolean).join(', ');
+  const estado = emCima ? 'Desmarcou' : 'Faltou';
+  const dia = diaLisboa(p.data);
+  return h('li', {}, h('button', {
+    type: 'button', class: 'falta-linha', onclick: () => abrirCorrigirFalta(ctx, p),
+    'aria-label': `Corrigir, ${estado}${emCima ? ' em cima da hora' : ''}, ${formatarDiaCurto(p.data)}, ${nome}, ${detalhe}`,
+  },
+  h('span', { class: 'falta-linha__dia', 'aria-hidden': 'true' },
+    h('span', { class: 'falta-linha__numero' }, String(Number(dia.slice(8)))),
+    h('span', { class: 'falta-linha__mes' }, MESES[Number(dia.slice(5, 7)) - 1].slice(0, 3))),
+  h('span', { class: 'falta-linha__quem' },
+    h('span', { class: 'falta-linha__nome' }, nome),
+    h('span', { class: 'falta-linha__detalhe' }, detalhe)),
+  h('span', { class: 'estado estado--mau' }, estado)));
+}
+
+// Uma secção que abre e fecha, com o título do tamanho dos grupos e o contador em palheta.
+function dobravel(titulo, conta, rotuloConta, conteudo) {
+  return h('details', { class: 'dobravel dobravel--grupo' },
+    h('summary', {},
+      h('span', { class: 'dobravel__titulo' }, titulo,
+        conta !== null ? [
+          h('span', { class: 'seccao-titulo__conta', 'aria-hidden': 'true' }, String(conta)),
+          h('span', { class: 'so-leitor' }, `, ${rotuloConta}`),
+        ] : null),
+      icone('abrir')),
+    h('div', { class: 'dobravel__corpo' }, conteudo));
+}
+
+// A diferença em euros, com o número a contar.
+function numeroQueConta(dif) {
+  return h('span', { class: 'frase-resultado__numero' },
+    h('data', { value: String(dif / 100), 'data-contar': String(dif), 'data-formato': 'euros' }, formatarEuros(dif)));
 }
 
 export function ecraNumeros(ctx) {
@@ -50,12 +141,11 @@ export function ecraNumeros(ctx) {
   const agora = ctx.agora();
   const n = calcularNumeros(doc, agora);
   const partes = [cabecalhoPrincipal(ctx, 'Números', n ? `Regra desde ${formatarDiaCurto(n.inicio)}` : null)];
-  const corpo = h('div', { class: 'pilha' });
+  const corpo = h('div', { class: 'pilha numeros-ecra' });
   partes.push(corpo);
 
   if (!n) {
     corpo.append(vazio({
-      iconeNome: 'numeros',
       frase: 'Falta o dia de início da regra',
       ajuda: 'Os números comparam as quatro semanas antes da regra com as quatro semanas desde a regra. Escolha o dia nas Definições.',
       acoes: [h('a', { class: 'botao botao--primario', href: '#definicoes' }, 'Abrir as Definições')],
@@ -63,86 +153,74 @@ export function ecraNumeros(ctx) {
     return partes;
   }
 
-  // Frase por cima, com o número a contar. Nos primeiros dias não se compara, para não
-  // mostrar a verde uma vitória que é só falta de dias.
-  const cedo = n.comecou && n.diasDesdeInicio < DIAS_PARA_COMPARAR;
+  const fase = faseDosNumeros(n);
   const dif = Math.abs(n.diferencaCent);
+  const semNada = n.antes.ocorrencias === 0 && n.depois.ocorrencias === 0;
+
+  // A frase de cima diz o que se sabe. Antes das quatro semanas a diferença é provisória e fica
+  // por baixo, em letra normal. Só com a comparação fechada o resultado passa a ser o título.
   const frase = h('p', { class: 'frase-resultado' });
-  if (cedo) {
+  const abaixo = h('p', { class: 'numeros-ecra__nota' });
+  if (fase === 'antes') {
+    frase.append(`A regra começa a ${formatarDiaCurto(n.inicio)}.`);
+    abaixo.append('Até lá, só contam as quatro semanas antes.');
+  } else if (fase === 'cedo') {
     frase.append('Ainda é cedo para comparar.');
-  } else if (n.diferencaCent > 0) {
-    frase.append(n.comecou && !n.quatroSemanasPassaram ? 'Até agora, perdeu menos ' : 'Perdeu menos ', h('span', { class: 'frase-resultado__numero' },
-      h('data', { value: String(dif / 100), 'data-contar': String(dif), 'data-formato': 'euros' }, formatarEuros(dif))), ' do que nas quatro semanas antes.');
+    abaixo.append(`A primeira comparação fica pronta ${quandoFicaPronta(n)}. As faltas que registar até lá aparecem aqui.`);
+  } else if (fase === 'a-decorrer') {
+    frase.append(`A comparação fica pronta ${quandoFicaPronta(n)}.`);
+    if (n.diferencaCent > 0) abaixo.append('Até agora, perdeu menos ', numeroQueConta(dif), ' do que nas quatro semanas antes.');
+    else abaixo.append(`Até agora, ${n.frase.charAt(0).toLowerCase()}${n.frase.slice(1)}.`);
   } else {
-    frase.append(`${n.frase}.`);
+    if (n.diferencaCent > 0) frase.append('Perdeu menos ', numeroQueConta(dif), ' do que nas quatro semanas antes.');
+    else frase.append(`${n.frase}.`);
+    const ultimoDia = somarDias(n.periodos.depois.fim, -1);
+    abaixo.append(`A comparação fechou a ${formatarDiaCurto(ultimoDia)}. As faltas que vierem depois já não entram nestas contas.`);
   }
-  corpo.append(frase);
+  corpo.append(h('div', { class: 'numeros-ecra__topo' }, frase, abaixo));
 
-  if (!n.comecou) {
-    corpo.append(h('div', { class: 'aviso' }, icone('calendario', 'aviso__icone'),
-      h('div', { class: 'aviso__texto' }, h('p', {}, `A regra começa a ${formatarDiaCurto(n.inicio)}. Até lá só conta a coluna de antes.`))));
-  } else if (!n.quatroSemanasPassaram) {
-    const faltam = DIAS_DO_PERIODO - n.diasDesdeInicio;
-    corpo.append(h('div', { class: 'aviso' }, icone('relogio', 'aviso__icone'),
-      h('div', { class: 'aviso__texto' },
-        h('p', { class: 'aviso__titulo' }, `Ainda ${faltam === 1 ? 'falta 1 dia' : `faltam ${faltam} dias`} para as quatro semanas`),
-        h('p', {}, 'A comparação fica justa quando as quatro semanas desde a regra passarem.'))));
+  // No primeiro dia, sem faltas nem antes nem depois, não há barras de zeros nem tabelas vazias.
+  const cedo = fase === 'antes' || fase === 'cedo';
+  if (cedo && semNada) {
+    if (ctx.demo) corpo.append(ctx.cartaoDemo());
+    return partes;
   }
 
-  // Depois das quatro semanas, a coluna fecha. O que vem depois conta em Hoje, não aqui.
-  const ultimoDia = somarDias(n.periodos.depois.fim, -1);
-  if (n.quatroSemanasPassaram) {
-    corpo.append(h('div', { class: 'aviso' }, icone('calendario', 'aviso__icone'),
-      h('div', { class: 'aviso__texto' },
-        h('p', { class: 'aviso__titulo' }, `A comparação fechou a ${formatarDiaCurto(ultimoDia)}`),
-        h('p', {}, 'Compara as quatro semanas antes com as quatro semanas desde a regra. As faltas depois disso contam em Hoje, mas não aqui.'))));
-  }
-  const rotuloDepois = n.quatroSemanasPassaram ? '4 semanas depois' : 'Desde a regra';
-
+  const rotuloDepois = fase === 'fechada' ? '4 semanas depois' : 'Desde a regra';
   corpo.append(h('div', { class: cedo ? 'comparacao comparacao--cedo' : 'comparacao' },
     metrica('Euros perdidos', n.antes.perdidoCent, n.depois.perdidoCent, formatarEuros, rotuloDepois),
     metrica('Faltas e desmarcações em cima da hora', n.antes.ocorrencias, n.depois.ocorrencias, String, rotuloDepois)));
 
-  corpo.append(h('div', { class: 'colunas' },
-    coluna('4 semanas antes', n.antes, null),
-    coluna(n.quatroSemanasPassaram ? '4 semanas desde a regra' : 'Desde a regra', n.depois, cedo ? null : n.antes)));
+  // Os outros números ficam fechados, abrem-se quando a dona quiser.
+  const nota = n.antes.taxa === null || n.depois.taxa === null
+    ? h('p', { class: 'texto-legenda' }, 'Quantas vezes faltam aparece quando houver pelo menos 10 marcações antes e depois da regra.')
+    : null;
+  const listas = h('div', { class: 'numeros-ecra__dobraveis' },
+    dobravel('Todos os números', null, null, [tabela(n, !cedo), nota]));
 
-  if (n.antes.taxa === null || n.depois.taxa === null) {
-    corpo.append(h('p', { class: 'texto-legenda' }, 'Quantas vezes faltam aparece quando houver pelo menos 10 marcações em cada coluna.'));
-  }
-
-  // Resumo para o Fábio, só com totais. Na demonstração não faz sentido, e antes de a regra
-  // começar ainda não há nada para resumir.
-  if (!ctx.demo && n.comecou) {
-    const numeroFabio = doc.espaco.whatsappDoFabio || FABIO_WHATSAPP;
-    const resumo = gerarResumo(doc, agora);
-    corpo.append(seccao('Ao dia 30'));
-    corpo.append(h('div', { class: 'cartao pilha pilha--apertada' },
-      h('p', {}, 'O resumo leva só os totais, sem nomes nem telefones das clientes.'),
-      botaoWhatsApp('Enviar resumo ao Fábio', linkWhatsApp(numeroFabio, resumo), { classe: 'botao--primario botao--largo' }),
-      numeroFabio ? null : h('p', { class: 'texto-legenda' }, 'Escreva o número do Fábio nas Definições. Sem ele, o WhatsApp abre para escolher a conversa.')));
-  }
-
-  // As faltas uma a uma.
+  // As faltas uma a uma, das mais recentes para as mais antigas.
   const perdas = [...doc.perdas]
     .filter((p) => noPeriodo(p.data, n.periodos.antes) || noPeriodo(p.data, { inicio: n.inicio, fim: null }))
     .sort((a, b) => paraData(b.data) - paraData(a.data));
-  corpo.append(h('details', { class: 'dobravel' },
-    h('summary', {}, h('span', {}, 'Ver as faltas uma a uma', h('span', { class: 'seccao-titulo__conta' }, ` ${perdas.length}`)), icone('abrir')),
-    perdas.length
-      ? h('ul', { class: 'lista', role: 'list' }, perdas.map((p) => {
-        const servico = loja.servico(p.servicoId);
-        const cliente = p.clienteId ? loja.cliente(p.clienteId) : null;
-        const antes = noPeriodo(p.data, n.periodos.antes);
-        const depois = !antes && !noPeriodo(p.data, n.periodos.depois);
-        const tipo = p.tipo === 'faltou' ? 'Faltou' : 'Desmarcou em cima da hora';
-        const quando = antes ? 'antes da regra' : depois ? 'depois das quatro semanas, não conta na comparação' : null;
-        const detalhe = [formatarDiaCurto(p.data), servico?.nome, cliente?.nome, quando].filter(Boolean).join(', ');
-        return h('li', {}, h('button', { type: 'button', class: 'lista__linha', onclick: () => abrirCorrigirFalta(ctx, p), 'aria-label': `Corrigir, ${tipo}, ${detalhe}, ${formatarEuros(p.valorCent)}` },
-          h('span', { class: 'lista__texto' }, `${tipo}, ${formatarEuros(p.valorCent)}`, h('small', {}, detalhe)),
-          icone('editar', 'lista__icone')));
-      }))
-      : h('p', { class: 'texto-secundario proximos-vazio' }, 'Ainda não há faltas registadas.')));
+  if (perdas.length) {
+    listas.append(dobravel('As faltas uma a uma', perdas.length, plural(perdas.length, 'falta', 'faltas'), [
+      h('p', { class: 'texto-legenda' }, 'Toque numa falta para a corrigir.'),
+      h('ol', { class: 'faltas', role: 'list' }, perdas.map((p) => linhaFalta(ctx, p, n))),
+    ]));
+  }
+  corpo.append(listas);
+
+  // Resumo para o Fábio, só com totais e só quando as quatro semanas passaram, que é quando
+  // serve. Na demonstração não faz sentido.
+  if (!ctx.demo && fase === 'fechada') {
+    const numeroFabio = doc.espaco.whatsappDoFabio || FABIO_WHATSAPP;
+    const resumo = gerarResumo(doc, agora);
+    corpo.append(seccao('Ao dia 30'));
+    corpo.append(h('div', { class: 'pilha pilha--apertada' },
+      h('p', {}, 'O resumo leva só os totais, sem nomes nem telefones.'),
+      botaoWhatsApp('Enviar resumo ao Fábio', linkWhatsApp(numeroFabio, resumo), { classe: 'botao--primario botao--largo' }),
+      numeroFabio ? null : h('p', { class: 'texto-legenda' }, 'Escreva o número do Fábio nas Definições. Sem ele, o WhatsApp abre para escolher a conversa.')));
+  }
 
   if (ctx.demo) corpo.append(ctx.cartaoDemo());
   return partes;

@@ -11,6 +11,8 @@
 //   para o ecrã Hoje nunca ficar vazio, nem à noite nem ao domingo, depois de fechar a Joana.
 //   O salão não abre ao domingo no histórico, mas hoje tem sempre marcações, seja que dia for.
 //   Se a Joana ficar para o dia anterior e esse dia for domingo, passa para sábado.
+// - Depois de amanhã, 3 marcações que já entram na fila de hoje (o primeiro lembrete sai uns
+//   dias antes), e mais duas por dia até ao fim da semana, sem domingos, ainda sem lembrete.
 // - Números, regra iniciada há 27 dias. Antes, 4 faltas e 128 €. Depois, 1 falta num gelinho
 //   com 10 € de sinal retido (14 € perdidos) e 3 sinais recebidos.
 //   Quando a Joana é marcada como Faltou, ficam 2 faltas e 49 €, menos 79 € do que antes.
@@ -316,6 +318,28 @@ export function gerarDemo({ agora = new Date(), personalizada = null, gerarId = 
       if (m.sinal.pedidoEm && paraData(m.criadaEm) > paraData(m.sinal.pedidoEm)) m.criadaEm = m.sinal.pedidoEm;
       marcacoes.push(m);
       inicio = meiaHoraSeguinte(somarHoras(inicio, p.servico.duracaoMin / 60));
+    }
+  }
+
+  // Nos dias seguintes, a semana cheia como numa agenda a sério, ainda sem lembretes. As de
+  // depois de amanhã já entram na fila de hoje, porque o primeiro lembrete sai uns dias antes,
+  // e as outras aparecem na Agenda com o dia em que vão ser lembradas.
+  {
+    const daniela = fixas[7];
+    const plano = [
+      [2, [{ cli: daniela, servico: caro, hora: '10:00' }, { cli: helena, servico: barato, hora: '14:00' }, { cli: sofia, servico: manutencao, hora: '16:30' }]],
+      [3, [{ cli: catarina, servico: outro, hora: '11:00' }, { cli: joana, servico: manutencao, hora: '15:30' }]],
+      [4, [{ cli: patricia, servico: caro, hora: '10:30' }, { cli: rosa, servico: barato, hora: '17:00' }]],
+      [5, [{ cli: beatriz, servico: outro, hora: '09:30' }, { cli: marta, servico: manutencao, hora: '12:00' }]],
+    ];
+    for (const [offset, marcadas] of plano) {
+      const d = somarDias(hoje, offset);
+      if (domingo(d)) continue;
+      for (const p of marcadas) {
+        marcacoes.push(marcar({
+          cli: p.cli, servico: p.servico, inicio: quando(d, p.hora), criadaEm: somarHoras(agoraData, -24 * (3 + offset)),
+        }));
+      }
     }
   }
 

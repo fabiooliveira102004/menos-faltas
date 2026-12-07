@@ -7,6 +7,8 @@ export * from './telefone.js';
 export * from './datas.js';
 export * from './contas.js';
 export * from './regra.js';
+export * from './lembretes.js';
+export * from './tipos.js';
 export * from './mensagens.js';
 export * from './resumo.js';
 export * from './armazenamento.js';

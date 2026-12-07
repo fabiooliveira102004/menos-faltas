@@ -1,7 +1,8 @@
 // Autor: Fábio Daniel Araújo Oliveira
 // Formulários partilhados pela Primeira configuração e pelas Definições. Os dados do espaço,
-// a regra (sinal, a quem se pede, horas de aviso, prazo, MB WAY e nível de uso) e a lista
-// de serviços com preço e duração, que se editam numa folha.
+// a regra (adiantamento, a quem se pede, horas de aviso, prazo, MB WAY e nível de uso) e a lista
+// de serviços com preço e duração, que se editam numa folha. As escolhas compridas (a quem se
+// pede, nível de uso) vão em linhas inteiras, com o nome e uma explicação curta por baixo.
 
 import {
   formatarEuros, normalizarTelefone, formatarTelefone, SINAL_MINIMO_CENT, ARTIGOS, espacoComPreposicao,
@@ -19,10 +20,10 @@ const paraCampo = (t) => (t && normalizarTelefone(t) ? formatarTelefone(t) : '')
    Espaço
    --------------------------------------------------------- */
 
-// Como se diz o nome nas mensagens. "auto" deixa a app adivinhar pela primeira palavra do nome.
+// A palavra antes do nome nas mensagens. "auto" deixa a app adivinhar pela primeira palavra do nome.
 const ARTIGO_AUTOMATICO = 'auto';
 const OPCOES_ARTIGO = [
-  { valor: ARTIGO_AUTOMATICO, texto: 'Pelo nome' },
+  { valor: ARTIGO_AUTOMATICO, texto: 'A app escolhe' },
   { valor: 'o', texto: 'no' },
   { valor: 'a', texto: 'na' },
   { valor: 'os', texto: 'nos' },
@@ -36,9 +37,9 @@ const OPCOES_ARTIGO = [
  * @param {{mbway?:boolean, assinatura?:boolean}} [mostrar]
  */
 export function formEspaco(espaco, { mbway = false, assinatura = true, demo = false } = {}) {
-  const fNome = campo({ rotulo: 'Nome do espaço', valor: espaco.nome, ajuda: 'Aparece nas mensagens às clientes.', atributos: { autocomplete: 'organization', autocapitalize: 'words' } });
+  const fNome = campo({ rotulo: 'Nome do espaço', valor: espaco.nome, ajuda: 'Aparece nas mensagens que envia.', atributos: { autocomplete: 'organization', autocapitalize: 'words' } });
   const fCidade = campo({ rotulo: 'Cidade', valor: espaco.cidade, opcional: true, atributos: { autocomplete: 'address-level2', autocapitalize: 'words' } });
-  const fWhatsapp = campo({ rotulo: 'WhatsApp do espaço', tipo: 'tel', valor: demo ? '' : paraCampo(espaco.whatsapp), opcional: true, ajuda: 'O telemóvel de onde envia as mensagens às clientes.', atributos: { inputmode: 'tel', autocomplete: 'tel', placeholder: '912 345 678' } });
+  const fWhatsapp = campo({ rotulo: 'WhatsApp do espaço', tipo: 'tel', valor: demo ? '' : paraCampo(espaco.whatsapp), opcional: true, ajuda: 'O telemóvel de onde envia as mensagens.', atributos: { inputmode: 'tel', autocomplete: 'tel', placeholder: '912 345 678' } });
   const fMbway = mbway ? campoMbway(espaco, demo) : null;
   const fAssinatura = assinatura ? escolhas({
     rotulo: 'As mensagens terminam com', nome: 'assinatura', valor: espaco.assinatura,
@@ -47,7 +48,7 @@ export function formEspaco(espaco, { mbway = false, assinatura = true, demo = fa
 
   // "no Estúdio Malva", "nas Unhas da Sé", "em Sandra Nails". Opcional, sem escolher a app adivinha.
   const artigoGuardado = typeof espaco.artigo === 'string' && ARTIGOS.includes(espaco.artigo) ? espaco.artigo : ARTIGO_AUTOMATICO;
-  const fArtigo = escolhas({ rotulo: 'Como se diz', nome: 'espaco-artigo', valor: artigoGuardado, opcoes: OPCOES_ARTIGO, rolar: true, aoMudar: mostrarExemplo });
+  const fArtigo = escolhas({ rotulo: 'Antes do nome', nome: 'espaco-artigo', valor: artigoGuardado, opcoes: OPCOES_ARTIGO, rolar: true, aoMudar: mostrarExemplo });
   fArtigo.querySelector('legend')?.append(h('span', { class: 'campo__opcional' }, ' (opcional)'));
   const exemploArtigo = h('p', { class: 'campo__ajuda', 'aria-live': 'polite' });
   fArtigo.append(exemploArtigo);
@@ -59,7 +60,7 @@ export function formEspaco(espaco, { mbway = false, assinatura = true, demo = fa
     const nome = fNome.entrada.value.trim();
     exemploArtigo.textContent = nome
       ? `Nas mensagens fica «${espacoComPreposicao('em', { nome, artigo: artigoEscolhido() })}».`
-      : 'Por exemplo «no Estúdio Malva» ou «nas Unhas da Sé». Pelo nome, a app escolhe sozinha.';
+      : 'Por exemplo «no Estúdio Malva» ou «nas Unhas da Sé».';
   }
   fNome.entrada.addEventListener('input', mostrarExemplo);
   mostrarExemplo();
@@ -91,9 +92,11 @@ export function formEspaco(espaco, { mbway = false, assinatura = true, demo = fa
 }
 
 function campoMbway(espaco, demo) {
+  // Na demonstração as mensagens dizem «número do Estúdio Malva» (acoes.js, valoresDa).
+  const doEspaco = espaco.nome?.trim() ? `número ${espacoComPreposicao('de', espaco)}` : 'número do espaço';
   return campo({
     rotulo: 'Número MB WAY', tipo: 'tel', valor: demo ? '' : paraCampo(espaco.mbway),
-    ajuda: demo ? 'Na demonstração as mensagens dizem número do estúdio, ou o seu número se o puser em Experimente.' : 'O número para onde as clientes enviam o sinal.',
+    ajuda: demo ? `Na demonstração as mensagens dizem «${doEspaco}», ou o seu número se o puser em Experimente.` : 'O número para onde lhe enviam o adiantamento.',
     atributos: { inputmode: 'tel', placeholder: '912 345 678' },
   });
 }
@@ -102,18 +105,32 @@ function campoMbway(espaco, demo) {
    Regra
    --------------------------------------------------------- */
 
+// A quem se pede o adiantamento. Uma linha por opção, com o que ela quer dizer por baixo.
+const OPCOES_PEDIR_A = [
+  { valor: 'novas_e_faltosas', texto: 'Primeira vez e quem já faltou', extra: 'Quem já veio e nunca faltou não paga.' },
+  { valor: 'todas', texto: 'Toda a gente', extra: 'Também quem já veio e nunca faltou.' },
+  { valor: 'ninguem', texto: 'Ninguém', extra: 'Só lembretes, sem adiantamento.' },
+];
+
+// Os três níveis de uso. O 2 é o que a configuração propõe.
+const OPCOES_NIVEL = [
+  { valor: '1', texto: 'Só a regra e as faltas', extra: 'Regista cada falta quando acontece.' },
+  { valor: '2', texto: 'Com os lembretes dos próximos dias', extra: 'Proposto. Passa para a app as marcações dos próximos dias e ela diz quem lembrar e quando.' },
+  { valor: '3', texto: 'Cada marcação na app', extra: 'A agenda inteira fica aqui.' },
+];
+
 /**
  * Campos da regra. Com { mbway: true } inclui o número MB WAY (fica em espaco.mbway).
  * ler() devolve { ok, regra, mbway }.
  */
 export function formRegra(regra, espaco, { mbway = true, inicio = false, nivel = true, marcacoesAntes = false, demo = false } = {}) {
   const fTipo = escolhas({
-    rotulo: 'Sinal', nome: 'sinal-tipo', valor: regra.sinalTipo,
+    rotulo: 'Adiantamento', nome: 'sinal-tipo', valor: regra.sinalTipo,
     opcoes: [{ valor: 'fixo', texto: 'Valor fixo' }, { valor: 'percentagem', texto: 'Percentagem do preço' }],
     aoMudar: (v) => mudarTipo(v),
   });
   const valorInicial = regra.sinalTipo === 'percentagem' ? String(regra.sinalValor) : textoDeCentimos(regra.sinalValor);
-  const fValor = campo({ rotulo: 'Valor do sinal', valor: valorInicial, sufixo: regra.sinalTipo === 'percentagem' ? '%' : '€', atributos: { inputmode: 'decimal' }, ajuda: 'Arredondado ao euro, nunca abaixo de 5 €.' });
+  const fValor = campo({ rotulo: 'Valor do adiantamento', valor: valorInicial, sufixo: regra.sinalTipo === 'percentagem' ? '%' : '€', atributos: { inputmode: 'decimal' }, ajuda: 'Arredondado ao euro, nunca abaixo de 5 €.' });
   function mudarTipo(tipo) {
     const sufixo = fValor.el.querySelector('.campo__sufixo');
     if (sufixo) sufixo.textContent = tipo === 'percentagem' ? '%' : '€';
@@ -122,29 +139,22 @@ export function formRegra(regra, espaco, { mbway = true, inicio = false, nivel =
 
   const fPedirA = escolhas({
     rotulo: 'A quem se pede', nome: 'pedir-a', valor: regra.pedirA,
-    opcoes: [
-      { valor: 'novas_e_faltosas', texto: 'Clientes novas e quem já faltou' },
-      { valor: 'todas', texto: 'Todas' },
-      { valor: 'ninguem', texto: 'Ninguém' },
-    ],
+    opcoes: OPCOES_PEDIR_A,
   });
-  const notaConfianca = h('p', { class: 'campo__ajuda' }, 'Às clientes de confiança nunca se pede sinal.');
+  fPedirA.classList.add('escolhas--lista');
+  const notaConfianca = h('p', { class: 'campo__ajuda' }, 'A quem é de confiança nunca se pede adiantamento.');
   const fHoras = campo({ rotulo: 'Desmarcar até quantas horas antes', tipo: 'number', valor: String(regra.horasAviso), sufixo: 'horas', atributos: { inputmode: 'numeric', min: 1, max: 168 } });
-  const fPrazo = campo({ rotulo: 'Prazo para enviar o sinal', tipo: 'number', valor: String(regra.prazoSinalHoras), sufixo: 'horas', atributos: { inputmode: 'numeric', min: 1, max: 168 }, ajuda: 'O prazo acaba sempre, no máximo, duas horas antes da marcação.' });
+  const fPrazo = campo({ rotulo: 'Prazo para o adiantamento chegar', tipo: 'number', valor: String(regra.prazoSinalHoras), sufixo: 'horas', atributos: { inputmode: 'numeric', min: 1, max: 168 }, ajuda: 'O prazo acaba sempre, no máximo, duas horas antes da marcação.' });
   const fMbway = mbway ? campoMbway(espaco, demo) : null;
   const fNivel = nivel ? escolhas({
     rotulo: 'Nível de uso', nome: 'nivel', valor: String(regra.nivel),
-    opcoes: [
-      { valor: '1', texto: '1, só a regra e as faltas' },
-      { valor: '2', texto: '2, mais a lista de amanhã' },
-      { valor: '3', texto: '3, cada marcação na app' },
-    ],
+    opcoes: OPCOES_NIVEL,
   }) : null;
-  const notaNivel = nivel ? h('p', { class: 'campo__ajuda' }, 'O nível 2 é o proposto. A lista de amanhã faz-se à noite, em dois minutos, a partir da agenda que já usa.') : null;
+  fNivel?.classList.add('escolhas--lista');
   const fInicio = inicio ? campo({ rotulo: 'Dia de início da regra', tipo: 'date', valor: regra.inicio ?? '', ajuda: 'Os Números comparam as quatro semanas antes deste dia com as quatro semanas depois.' }) : null;
-  const fAntes = marcacoesAntes ? campo({ rotulo: 'Marcações nas quatro semanas antes', tipo: 'number', valor: String(regra.marcacoesAntes), atributos: { inputmode: 'numeric', min: 0, max: 2000 }, ajuda: 'Serve para mostrar quantas vezes as clientes faltam.' }) : null;
+  const fAntes = marcacoesAntes ? campo({ rotulo: 'Marcações nas quatro semanas antes', tipo: 'number', valor: String(regra.marcacoesAntes), atributos: { inputmode: 'numeric', min: 0, max: 2000 }, ajuda: 'Serve para calcular a percentagem de faltas.' }) : null;
 
-  const el = h('div', { class: 'pilha' }, fTipo, fValor.el, fPedirA, notaConfianca, fHoras.el, fPrazo.el, fMbway?.el, fInicio?.el, fAntes?.el, fNivel, notaNivel);
+  const el = h('div', { class: 'pilha' }, fTipo, fValor.el, fPedirA, notaConfianca, fHoras.el, fPrazo.el, fMbway?.el, fInicio?.el, fAntes?.el, fNivel);
 
   function ler() {
     let ok = true;
@@ -235,7 +245,8 @@ export function abrirServico(servico, aoGravar, aoApagar = null) {
 }
 
 /**
- * Lista de serviços com Editar e Novo serviço. Só mostra os ativos.
+ * Lista de serviços com Editar e Novo serviço. Só mostra os ativos. Cada serviço é uma linha
+ * sem cartão, o nome à esquerda e o preço e a duração à direita, na letra do quadro.
  * @param {object} p
  * @param {() => object[]} p.obter lista atual
  * @param {(valores) => void} p.criar
@@ -244,25 +255,26 @@ export function abrirServico(servico, aoGravar, aoApagar = null) {
  * @returns {{el:HTMLElement, redesenhar:() => void}}
  */
 export function listaServicos({ obter, criar, editar, apagar }) {
-  const ul = h('ul', { class: 'lista', role: 'list' });
+  const ul = h('ul', { class: 'servicos', role: 'list' });
   const el = h('div', { class: 'pilha pilha--apertada' }, ul,
     botao('Novo serviço', { classe: 'botao--secundario', iconeNome: 'mais', onclick: () => abrirServico(null, (v) => { criar(v); redesenhar(); }) }));
   function redesenhar() {
     limpar(ul);
     const ativos = obter().filter((s) => s.ativo);
     if (!ativos.length) {
-      ul.append(h('li', { class: 'lista__vazia texto-secundario' }, 'Ainda não há serviços. Acrescente pelo menos um.'));
+      ul.append(h('li', { class: 'servicos__vazio texto-secundario' }, 'Ainda não há serviços. Acrescente pelo menos um.'));
     }
     for (const s of ativos) {
       ul.append(h('li', {}, h('button', {
-        type: 'button', class: 'lista__linha', 'aria-label': `Editar ${s.nome}, ${formatarEuros(s.precoCent)}, ${formatarDuracao(s.duracaoMin)}`,
+        type: 'button', class: 'servico-linha', 'aria-label': `Editar ${s.nome}, ${formatarEuros(s.precoCent)}, ${formatarDuracao(s.duracaoMin)}`,
         onclick: () => abrirServico(s, (v) => { editar(s.id, v); redesenhar(); }, async () => {
           const ok = await confirmar({ titulo: 'Apagar serviço', texto: `O serviço ${s.nome} deixa de aparecer nas marcações novas. As marcações e as faltas que já o usam ficam como estão.`, sim: 'Apagar', perigo: true });
           if (ok) { apagar(s.id); redesenhar(); }
         }),
       },
-      h('span', { class: 'lista__texto' }, s.nome, h('small', {}, `${formatarEuros(s.precoCent)}, ${formatarDuracao(s.duracaoMin)}`)),
-      icone('editar', 'lista__icone'))));
+      h('span', { class: 'servico-linha__nome' }, s.nome),
+      h('span', { class: 'servico-linha__preco' }, `${formatarEuros(s.precoCent)}, ${formatarDuracao(s.duracaoMin)}`),
+      icone('editar', 'servico-linha__icone'))));
     }
   }
   redesenhar();

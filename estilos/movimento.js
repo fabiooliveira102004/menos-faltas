@@ -1,10 +1,10 @@
 /*
   Autor Fábio Daniel Araújo Oliveira.
   Ajudas de movimento do Menos Faltas, em módulo ES e sem dependências.
-  Números que contam, vistos que se desenham, listas em escada, folha que sobe
-  (abrir, fechar e arrastar pela pega), ecrãs a deslizar, toast com Desfazer e
-  a abertura com o símbolo. Tudo respeita prefers-reduced-motion. O estilo
-  está em movimento.css e componentes.css.
+  Números que contam, vistos que se desenham, listas em escada, trocas de ecrã (com a
+  linha que cresce até à ficha), toast com Desfazer e a abertura com o símbolo. As folhas
+  que sobem abrem e fecham só em js/app/folhas.js. Tudo respeita prefers-reduced-motion.
+  O estilo está em movimento.css e componentes.css.
 */
 
 const consultaMenosMovimento = typeof matchMedia === 'function'
@@ -221,159 +221,135 @@ export async function tirarDaLista(item) {
 }
 
 /* ---------------------------------------------------------
-   Folha que sobe
+   Trocas de ecrã
    --------------------------------------------------------- */
 
-const folhasPreparadas = new WeakSet();
+// Conta as trocas, para uma troca cortada a meio não apagar a direção da que veio a seguir.
+let trocas = 0;
 
-/** Abre uma <dialog class="folha"> com a mola e liga a pega, o véu e o Esc. */
-export function abrirFolha(folha) {
-  prepararFolha(folha);
-  folha.classList.remove('a-fechar', 'a-voltar');
-  folha.style.removeProperty('--arrasto');
-  folha.style.transform = '';
-  if (!folha.open) folha.showModal();
-  // O primeiro campo ou botão recebe o foco, que o showModal já trata.
+// As trocas entre ecrãs (as outras são as do mesmo ecrã, como mesmo e os dias da Agenda).
+const ENTRE_ECRAS = new Set(['frente', 'tras', 'lado']);
+
+/**
+ * Verdadeiro se a caixa (de getBoundingClientRect) se vê pelo menos em parte entre cima e
+ * baixo. Serve para a ficha só voltar à linha de onde saiu se a linha estiver à vista.
+ */
+export function caixaAVista(caixa, { cima = 0, baixo = Infinity } = {}) {
+  if (!caixa || !(caixa.height > 0)) return false;
+  return caixa.bottom > cima && caixa.top < baixo;
 }
 
-/** Fecha a folha a descer e só depois fecha a dialog. Devolve uma promessa. */
-export async function fecharFolha(folha, valor) {
-  if (!folha.open || folha.classList.contains('a-fechar')) return;
-  folha.classList.remove('a-voltar', 'a-arrastar');
-  folha.classList.add('a-fechar');
-  await esperarAnimacao(folha, 400);
-  folha.close(valor);
-  folha.classList.remove('a-fechar');
-  folha.style.removeProperty('--arrasto');
-  folha.style.transform = '';
+// Tira a marca da linha que cresce até à ficha, a desta troca ou a de uma troca cortada.
+function desmarcarPar(elementos) {
+  for (const el of elementos) if (el?.dataset) delete el.dataset.par;
 }
 
-function prepararFolha(folha) {
-  if (folhasPreparadas.has(folha)) return;
-  folhasPreparadas.add(folha);
+// A View Transition de trocarEcra que ainda corre. Enquanto corre, o browser entrega os toques ao
+// html e não ao ecrã novo, e um toque seguido (Agenda e logo Números, quinta e logo sexta) perdia-se.
+// Por isso o pousar do dedo acaba-a já. O ecrã novo está no sítio, o browser procura outra vez o
+// que está debaixo do dedo e o toque cai lá. Guardada aqui e não em document.activeViewTransition,
+// que o Safari 18 não tem e que também apanhava a troca do mesmo ecrã (app.js), que fica de fora
+// para um segundo toque nunca cair no botão que sobe para debaixo do dedo.
+let trocaEmCurso = null;
+let acabarAoTocarLigado = false;
 
-  // Esc fecha com animação.
-  folha.addEventListener('cancel', (e) => {
-    e.preventDefault();
-    fecharFolha(folha);
-  });
-
-  // Tocar no véu (fora da folha) fecha.
-  folha.addEventListener('click', (e) => {
-    if (e.target !== folha) return;
-    const r = folha.getBoundingClientRect();
-    const dentro = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-    if (!dentro) fecharFolha(folha);
-  });
-
-  // Botões com data-fechar-folha fecham.
-  folha.addEventListener('click', (e) => {
-    const botao = e.target.closest('[data-fechar-folha]');
-    if (botao && folha.contains(botao)) fecharFolha(folha, botao.value || '');
-  });
-
-  // Arrastar pela pega para baixo fecha. Se não chegar, volta ao sítio com a mola.
-  const pega = folha.querySelector('.folha__pega');
-  if (!pega) return;
-
-  let inicioY = 0;
-  let ultimoY = 0;
-  let ultimoT = 0;
-  let velocidade = 0;
-  let aArrastar = false;
-
-  pega.addEventListener('pointerdown', (e) => {
-    aArrastar = true;
-    inicioY = ultimoY = e.clientY;
-    ultimoT = performance.now();
-    velocidade = 0;
-    pega.setPointerCapture(e.pointerId);
-    folha.classList.remove('a-voltar');
-    folha.classList.add('a-arrastar');
-  });
-
-  pega.addEventListener('pointermove', (e) => {
-    if (!aArrastar) return;
-    const agora = performance.now();
-    velocidade = (e.clientY - ultimoY) / Math.max(1, agora - ultimoT);
-    ultimoY = e.clientY;
-    ultimoT = agora;
-    // Para cima resiste, para baixo segue o dedo.
-    const dy = e.clientY - inicioY;
-    const deslocamento = dy > 0 ? dy : dy / 6;
-    folha.style.transform = `translateY(${deslocamento}px)`;
-  });
-
-  const largar = (e) => {
-    if (!aArrastar) return;
-    aArrastar = false;
-    folha.classList.remove('a-arrastar');
-    const dy = e.clientY - inicioY;
-    if (dy > 120 || velocidade > 0.6) {
-      folha.style.setProperty('--arrasto', `${Math.max(0, dy)}px`);
-      folha.style.transform = '';
-      fecharFolha(folha);
-    } else {
-      folha.classList.add('a-voltar');
-      folha.style.transform = '';
-    }
-  };
-
-  pega.addEventListener('pointerup', largar);
-  pega.addEventListener('pointercancel', largar);
-
-  // A pega também responde ao teclado, com Enter ou espaço a fechar.
-  pega.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      fecharFolha(folha);
-    }
-  });
+function acabarAoTocar() {
+  if (acabarAoTocarLigado || typeof document.addEventListener !== 'function') return;
+  acabarAoTocarLigado = true;
+  document.addEventListener('pointerdown', () => {
+    try { trocaEmCurso?.skipTransition(); } catch { /* já tinha acabado */ }
+  }, { capture: true, passive: true });
 }
-
-/* ---------------------------------------------------------
-   Ecrãs a deslizar
-   --------------------------------------------------------- */
 
 /**
  * Troca de ecrã com movimento.
  * atualizar é uma função (pode ser async) que muda o DOM para o ecrã novo.
- * direcao é 'frente' (entrar num subecrã), 'tras' (voltar) ou 'lado' (separadores).
+ * direcao é 'frente' (entrar num subecrã), 'tras' (voltar), 'lado' (separadores), 'mesmo'
+ * (o mesmo ecrã depois de um toque) ou uma das dos dias da Agenda.
  * O ecrã novo deve ter a classe ecra-atual (só um elemento de cada vez).
- * rolarParaCima volta ao topo da página depois da troca (sim, por omissão).
+ * rolarParaCima volta ao topo da página depois da troca (sim, por omissão). rolarPara, um
+ * número, volta a essa altura (o sítio onde a dona estava antes de entrar no subecrã).
+ * par liga um elemento do ecrã velho a um do novo, que cresce de um para o outro (a linha
+ * e a ficha). par.velho é o elemento de agora, par.novo uma função que encontra o outro
+ * depois de atualizar. Sem o outro à vista, a troca é a de sempre. Com par.fundo, a caixa que
+ * viaja leva o fundo do chão (html[data-par-fundo], movimento.css), para a linha nunca se ler
+ * por cima do texto do ecrã que aparece ou se apaga.
+ * Com menos movimento as trocas entre ecrãs passam a um desvanecimento curto, e as outras
+ * acontecem logo. Um dedo que pousa durante a troca acaba-a, para o toque cair no ecrã novo.
  */
-export async function trocarEcra(atualizar, { direcao = 'frente', rolarParaCima = true } = {}) {
+export async function trocarEcra(atualizar, { direcao = 'frente', rolarParaCima = true, rolarPara = null, par = null } = {}) {
   const raiz = document.documentElement;
+  const vez = ++trocas;
+  const menos = prefereMenosMovimento();
+  const entreEcras = ENTRE_ECRAS.has(direcao);
   // Instantâneo de propósito. O html tem scroll-behavior smooth e uma subida suave deixava
   // a fotografia do ecrã velho ainda rolada, e o ecrã novo entrava a meio e descia.
-  const subir = () => { if (rolarParaCima) window.scrollTo({ top: 0, behavior: 'instant' }); };
+  const rolar = () => {
+    if (typeof rolarPara === 'number') window.scrollTo({ top: rolarPara, behavior: 'instant' });
+    else if (rolarParaCima) window.scrollTo({ top: 0, behavior: 'instant' });
+  };
 
-  if (prefereMenosMovimento() || typeof document.startViewTransition !== 'function') {
+  if (typeof document.startViewTransition !== 'function' || (menos && !entreEcras)) {
     await atualizar();
+    rolar();
     const novo = document.querySelector('.ecra-atual');
-    if (novo && !prefereMenosMovimento()) {
-      const classe = `ecra--entra-${direcao}`;
-      novo.classList.remove('ecra--entra-frente', 'ecra--entra-tras', 'ecra--entra-lado');
+    if (novo && entreEcras) {
+      const classe = menos ? 'ecra--entra-desvanece' : `ecra--entra-${direcao}`;
+      novo.classList.remove('ecra--entra-frente', 'ecra--entra-tras', 'ecra--entra-lado', 'ecra--entra-desvanece');
       void novo.getBoundingClientRect();
       novo.classList.add(classe);
       esperarAnimacao(novo, 500).then(() => novo.classList.remove(classe));
     }
-    subir();
     return;
   }
 
+  // A linha que cresce até à ficha. Marca-se antes da fotografia do ecrã velho.
+  const marcados = [];
+  const comPar = Boolean(par?.velho) && !menos && entreEcras;
+  if (comPar) {
+    // Uma troca cortada a meio pode ter deixado marcas. Dois nomes iguais estragavam esta.
+    desmarcarPar(document.querySelectorAll?.('[data-par]') ?? []);
+    par.velho.dataset.par = '';
+    marcados.push(par.velho);
+    raiz.dataset.par = 'par';
+    if (par.fundo) raiz.dataset.parFundo = '';
+    else delete raiz.dataset.parFundo;
+  } else {
+    delete raiz.dataset.par;
+    delete raiz.dataset.parFundo;
+  }
+
   raiz.dataset.direcao = direcao;
-  // Nos separadores sobe-se antes de fotografar o ecrã velho. Com a lista rolada a meio, a
-  // fotografia passava por cima da faixa do topo e o ecrã novo entrava torto, a descer.
-  if (direcao === 'lado') subir();
   const transicao = document.startViewTransition(async () => {
     await atualizar();
-    subir();
+    rolar();
+    if (!comPar) return;
+    const novo = par.novo?.();
+    const alto = window.innerHeight || Infinity;
+    if (novo && caixaAVista(novo.getBoundingClientRect(), { baixo: alto })) {
+      novo.dataset.par = '';
+      marcados.push(novo);
+    } else {
+      raiz.dataset.par = 'so-velho';
+    }
   });
+  // Dois toques seguidos nos separadores (ou o telemóvel a rodar) cortam a transição a meio.
+  // O ecrã novo já lá está, por isso não é um erro.
+  transicao.ready.catch(() => {});
+  trocaEmCurso = transicao;
+  acabarAoTocar();
   try {
     await transicao.finished;
   } finally {
-    delete raiz.dataset.direcao;
+    if (trocaEmCurso === transicao) trocaEmCurso = null;
+    // Só apaga a direção e as marcas se ainda forem desta troca, e não de uma que começou
+    // entretanto.
+    if (vez === trocas) {
+      if (raiz.dataset.direcao === direcao) delete raiz.dataset.direcao;
+      delete raiz.dataset.par;
+      delete raiz.dataset.parFundo;
+      desmarcarPar(marcados);
+    }
   }
 }
 
@@ -383,19 +359,108 @@ export async function trocarEcra(atualizar, { direcao = 'frente', rolarParaCima 
 
 let toastAtual = null;
 
+// Ao voltar à app, o toast entra outra vez este tempo depois, para as palhetas rodarem primeiro.
+const ATRASO_DO_REGRESSO = 300;
+
+/**
+ * Contagem decrescente que se pode parar e retomar, por vários motivos ao mesmo tempo
+ * (o dedo em cima, o foco lá dentro, a página escondida). Só corre sem motivo nenhum.
+ * agendar, desmarcar e agora vêm por parâmetro para os testes não precisarem de relógio.
+ * @param {number} duracao em milissegundos
+ * @param {() => void} aoAcabar
+ */
+export function contagem(duracao, aoAcabar, { agendar = setTimeout, desmarcar = clearTimeout, agora = () => performance.now() } = {}) {
+  let restante = duracao;
+  let inicio = 0;
+  let id = null;
+  let acabou = false;
+  const motivos = new Set();
+
+  const correr = () => {
+    if (acabou || id !== null || motivos.size) return;
+    inicio = agora();
+    id = agendar(() => {
+      id = null;
+      acabou = true;
+      aoAcabar();
+    }, restante);
+  };
+  const suspender = () => {
+    if (id === null) return;
+    desmarcar(id);
+    id = null;
+    restante = Math.max(0, restante - (agora() - inicio));
+  };
+
+  correr();
+  return {
+    /** Pára por um motivo. Só volta a correr quando todos os motivos saírem. */
+    parar(motivo) { motivos.add(motivo); suspender(); },
+    retomar(motivo) { motivos.delete(motivo); correr(); },
+    /** Volta ao tempo todo, sem mexer nos motivos. */
+    recomecar() { suspender(); restante = duracao; correr(); },
+    cancelar() { suspender(); acabou = true; },
+    get restante() { return id === null ? restante : Math.max(0, restante - (agora() - inicio)); },
+    get parado() { return id === null; },
+  };
+}
+
+/**
+ * Diz se duas caixas (de getBoundingClientRect) se cruzam, nem que seja um píxel.
+ * @param {{top:number, bottom:number, left:number, right:number}} a
+ * @param {{top:number, bottom:number, left:number, right:number}} b
+ */
+export function caixasCruzam(a, b) {
+  if (!a || !b) return false;
+  return a.top < b.bottom && b.top < a.bottom && a.left < b.right && b.left < a.right;
+}
+
+/**
+ * Onde fica o toast. Em baixo, logo acima da barra, como sempre. Se aí tapar o alvo (o Lembrar do
+ * quadro do Hoje, com a letra grande ou num ecrã baixo), em cima, se lá não o tapar.
+ * @param {{embaixo:object, emCima?:object|null, alvo?:object|null}} caixas
+ * @returns {'baixo'|'cima'}
+ */
+export function lugarDoToast({ embaixo, emCima = null, alvo = null }) {
+  if (!alvo || !caixasCruzam(embaixo, alvo)) return 'baixo';
+  return emCima && !caixasCruzam(emCima, alvo) ? 'cima' : 'baixo';
+}
+
+// A caixa do toast no sítio dele, sem o deslize da entrada que estiver a correr.
+function caixaNoSitio(el) {
+  const r = el.getBoundingClientRect();
+  const t = getComputedStyle(el).transform;
+  let dy = 0;
+  try { dy = t && t !== 'none' ? new DOMMatrixReadOnly(t).m42 : 0; } catch { dy = 0; }
+  return { top: r.top - dy, bottom: r.bottom - dy, left: r.left, right: r.right };
+}
+
 /**
  * Mostra um toast com um botão Desfazer durante duracao milissegundos (5 s por omissão).
- * aoDesfazer corre se a dona tocar em Desfazer. aoAcabar corre se o tempo passar.
+ * aoDesfazer corre se a dona tocar em Desfazer (ou no rotuloAcao, por exemplo Não mandei).
+ * aoAcabar corre se o tempo passar.
+ * O tempo pára enquanto o dedo ou o foco estão no toast e enquanto a página está escondida,
+ * por exemplo com a dona no WhatsApp. Quando ela volta, o toast entra outra vez logo a seguir
+ * às palhetas e o tempo recomeça do princípio.
  * O texto deve ser curto e sem dois pontos, por exemplo "Marcada como Faltou".
+ * evitar é o seletor do que o toast nunca tapa, por omissão [data-nao-tapar] (o Lembrar do quadro
+ * do Hoje, que a dona quer tocar quando volta do WhatsApp). Se em baixo o tapava, o toast fica em
+ * cima, sem rolar a página. Vê-se quando aparece e quando entra outra vez no regresso.
  * Devolve uma função que fecha o toast antes do tempo.
  */
-export function mostrarToast({ texto, aoDesfazer, aoAcabar, duracao = 5000, rotuloAcao = 'Desfazer', onde = document.body } = {}) {
+export function mostrarToast({
+  texto, aoDesfazer, aoAcabar, duracao = 5000, rotuloAcao = 'Desfazer', onde = document.body, evitar = '[data-nao-tapar]',
+} = {}) {
   if (toastAtual) toastAtual.fechar(false);
 
   const el = document.createElement('div');
   el.className = 'toast';
-  el.setAttribute('role', 'status');
-  el.setAttribute('aria-live', 'polite');
+  // Dentro de uma zona viva (o #zona-toast da app) a frase já é lida. Fora dela, o toast avisa
+  // sozinho. Nas duas, a frase arriscava ser lida duas vezes.
+  if (!onde.closest?.('[aria-live]')) {
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+  }
 
   const p = document.createElement('p');
   p.className = 'toast__texto';
@@ -421,24 +486,92 @@ export function mostrarToast({ texto, aoDesfazer, aoAcabar, duracao = 5000, rotu
   el.append(tempo);
 
   onde.append(el);
+  marcarToastAberto(el);
+
+  const arrumar = () => {
+    el.classList.remove('toast--em-cima');
+    const alvo = evitar ? document.querySelector(evitar) : null;
+    if (!alvo) return;
+    const caixaAlvo = alvo.getBoundingClientRect();
+    const embaixo = caixaNoSitio(el);
+    if (!caixasCruzam(embaixo, caixaAlvo)) return;
+    el.classList.add('toast--em-cima');
+    const lugar = lugarDoToast({ embaixo, emCima: caixaNoSitio(el), alvo: caixaAlvo });
+    el.classList.toggle('toast--em-cima', lugar === 'cima');
+  };
+  arrumar();
 
   // O tempo conta com setTimeout e não com o fim da animação, para funcionar com menos movimento.
-  const temporizador = setTimeout(() => fechar(true), duracao);
+  const relogio = contagem(duracao, () => fechar(true));
   let fechado = false;
+  let regresso = null;
+
+  const parar = (motivo) => {
+    relogio.parar(motivo);
+    el.classList.add('toast--parado');
+  };
+  const retomar = (motivo) => {
+    relogio.retomar(motivo);
+    if (!relogio.parado) el.classList.remove('toast--parado');
+  };
+
+  el.addEventListener('pointerenter', () => parar('dedo'));
+  el.addEventListener('pointerleave', () => retomar('dedo'));
+  el.addEventListener('focusin', () => parar('foco'));
+  el.addEventListener('focusout', (e) => { if (!el.contains(e.relatedTarget)) retomar('foco'); });
+
+  function aoMudarVisibilidade() {
+    clearTimeout(regresso);
+    if (document.visibilityState !== 'visible') {
+      parar('escondida');
+      el.classList.add('toast--a-espera');
+      return;
+    }
+    regresso = setTimeout(() => {
+      if (fechado) return;
+      el.classList.remove('toast--a-espera');
+      // O quadro já rodou para a pessoa seguinte. O toast entra onde não tapa o Lembrar dela.
+      arrumar();
+      // Entra outra vez e a linha volta a estar cheia. Só o nome da animação muda, para a
+      // duração própria da linha (posta acima) não se perder.
+      for (const a of [el, tempo]) a.style.animationName = 'none';
+      void el.getBoundingClientRect();
+      for (const a of [el, tempo]) a.style.animationName = '';
+      relogio.recomecar();
+      retomar('escondida');
+    }, prefereMenosMovimento() ? 0 : ATRASO_DO_REGRESSO);
+  }
+  document.addEventListener('visibilitychange', aoMudarVisibilidade);
+  if (document.visibilityState === 'hidden') aoMudarVisibilidade();
 
   async function fechar(acabouOTempo) {
     if (fechado) return;
     fechado = true;
-    clearTimeout(temporizador);
-    if (toastAtual?.el === el) toastAtual = null;
+    relogio.cancelar();
+    clearTimeout(regresso);
+    document.removeEventListener('visibilitychange', aoMudarVisibilidade);
+    if (toastAtual?.el === el) {
+      toastAtual = null;
+      document.documentElement.classList.remove('com-toast');
+    }
     el.classList.add('a-sair');
-    await esperarAnimacao(el, 300);
+    // A saída dura 75 ms. O limite só serve se o animationend nunca chegar.
+    await esperarAnimacao(el, 200);
     el.remove();
     if (acabouOTempo && aoAcabar) aoAcabar();
   }
 
   toastAtual = { el, fechar };
   return () => fechar(false);
+}
+
+// Com um toast aberto, o fim do ecrã e o foco ganham o lugar dele (base.css), para nada
+// ficar escondido por baixo.
+function marcarToastAberto(el) {
+  const raiz = document.documentElement;
+  raiz.classList.add('com-toast');
+  const altura = Math.ceil(el.getBoundingClientRect().height);
+  if (altura) raiz.style.setProperty('--altura-toast', `${altura + 12}px`);
 }
 
 /* ---------------------------------------------------------

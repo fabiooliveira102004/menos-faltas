@@ -1,20 +1,19 @@
 // Autor: Fábio Daniel Araújo Oliveira
 // Ações sobre as marcações partilhadas pelos ecrãs (Veio, Faltou, Desmarcou, Lembrar,
-// Confirmou, Recebi, Libertar), cada uma com Desfazer, os links do WhatsApp já com a
-// mensagem certa e o cartão de marcação usado em Hoje, Amanhã, Sinais e Números.
+// Confirmou, Recebi, Libertar, Apagar), cada uma com um aviso que diz o nome de quem e dá
+// Desfazer (Não mandei, depois de Lembrar), os links do WhatsApp já com a mensagem certa e
+// os botões de fecho usados no Hoje e na ficha.
 
 import {
-  registarResultado, isoLisboa, linkWhatsApp, formatarEuros, formatarHora, formatarTelefone,
-  primeiroNome, decidirSinal, formatarDiaRelativo, valoresDaMarcacao, preencher, modeloParaMarcacao,
+  registarResultado, isoLisboa, linkWhatsApp, formatarEuros, formatarTelefone,
+  decidirSinal, valoresDaMarcacao, preencher, modeloParaMarcacao,
   espacoComPreposicao, formatarDiaCurto, pedeSinalNaProxima,
 } from '../nucleo/index.js';
-import { desenharVisto } from '../../estilos/movimento.js';
-import { h, icone, etiqueta, botao, botaoWhatsApp } from './dom.js';
-import {
-  etiquetaDoSinal, etiquetaDoLembrete, etiquetaDoResultado, formatarDuracao, destinoWhatsApp,
-  TEXTO_RESULTADO, sinalPorUsar,
-} from './logica.js';
+import { mostrarToast } from '../../estilos/movimento.js';
+import { h, botao, botaoWhatsApp, semQuebra } from './dom.js';
+import { destinoWhatsApp, TEXTO_RESULTADO, sinalPorUsar } from './logica.js';
 import { trocarMarcacao } from './loja.js';
+import { vibrar } from './vibrar.js';
 
 // A frase que promete pedir sinal da próxima vez. O núcleo já troca a resposta sem sinal pela
 // que não promete nada, mas a resposta com sinal retido (ou um texto editado pela dona) ainda
@@ -80,8 +79,22 @@ export function linkPara(ctx, chave, marcacao) {
 }
 
 /* ---------------------------------------------------------
-   Ações, todas com Desfazer durante 5 segundos
+   Ações. Cada aviso começa pelo nome de quem, para a dona ver logo se tocou na linha certa,
+   e dá 5 segundos para Desfazer.
    --------------------------------------------------------- */
+
+/** O nome completo de quem marcou, ou null se os dados da pessoa foram apagados. */
+function nomeDa(ctx, marcacao) {
+  return ctx.loja.cliente(marcacao.clienteId)?.nome?.trim() || null;
+}
+
+/** Mostra um aviso com uma ação própria, fora do ctx.mudar (que só sabe dar Desfazer). */
+function mostrarAviso({ texto, rotuloAcao, aoDesfazer }) {
+  if (typeof document === 'undefined') return null;
+  return mostrarToast({
+    texto: semQuebra(texto), rotuloAcao, aoDesfazer, onde: document.getElementById('zona-toast') ?? document.body,
+  });
+}
 
 /** Fecha uma marcação com um resultado. Faltou e Desmarcou em cima da hora registam a perda. */
 export function fecharMarcacao(ctx, marcacao, resultado, { textoExtra = '', sinalDevolvido = false } = {}) {
@@ -89,140 +102,133 @@ export function fecharMarcacao(ctx, marcacao, resultado, { textoExtra = '', sina
   const { marcacao: nova, perda } = registarResultado(marcacao, resultado, agora);
   if (sinalDevolvido) nova.sinal = { ...nova.sinal, estado: 'devolvido' };
   const cliente = ctx.loja.cliente(marcacao.clienteId);
-  const nome = primeiroNome(cliente?.nome) || 'A cliente';
+  const nomeCompleto = nomeDa(ctx, marcacao);
+  const nome = nomeCompleto ?? 'A pessoa';
 
-  // Curto. Quando há perda e a regra volta a pedir sinal a esta cliente, diz-se já, numa
+  // Curto. Quando há perda e a regra volta a pedir sinal a esta pessoa, diz-se já, numa
   // segunda frase. O valor decide-se na Nova marcação, onde a dona o pode dispensar.
   let texto = `${nome} ${TEXTO_RESULTADO[resultado].toLowerCase()}`;
   if (perda) {
     texto = `${nome} ${TEXTO_RESULTADO[resultado].toLowerCase()}, ${formatarEuros(perda.valorCent)} perdidos`;
-    if (perda.sinalRetidoCent) texto += `, e o sinal de ${formatarEuros(perda.sinalRetidoCent)} fica consigo`;
+    if (perda.sinalRetidoCent) texto += `, e o adiantamento de ${formatarEuros(perda.sinalRetidoCent)} fica consigo`;
   }
-  if (resultado === 'libertada') texto = 'Hora libertada, não conta como falta';
+  if (resultado === 'libertada') {
+    texto = nomeCompleto ? `Hora de ${nomeCompleto} libertada, não conta como falta` : 'Hora libertada, não conta como falta';
+  }
   if (resultado === 'desmarcou_a_tempo' && marcacao.sinal?.estado === 'recebido') {
-    texto += sinalDevolvido ? ', e o sinal foi devolvido' : ', e o sinal fica para a próxima';
+    texto += sinalDevolvido ? ', e o adiantamento foi devolvido' : ', e o adiantamento fica para a próxima';
   }
   if (textoExtra) texto += textoExtra;
   texto = texto.replace(/[.\s]*$/, '.');
-  if (perda && pedeSinalNaProxima(ctx.loja.doc.regra, cliente)) texto += ' Da próxima vez pede-se sinal.';
+  if (perda && pedeSinalNaProxima(ctx.loja.doc.regra, cliente)) texto += ' Da próxima vez pede-se um adiantamento.';
 
-  return ctx.mudar((doc) => {
+  const r = ctx.mudar((doc) => {
     trocarMarcacao(doc, nova);
     if (perda) doc.perdas.push(perda);
   }, { texto, destaque: marcacao.id, visto: resultado === 'veio' });
+  // Vibra só no Veio, que é uma confirmação. Faltou, Desmarcou e Libertar não.
+  if (r && resultado === 'veio') vibrar();
+  return r;
 }
 
-/** Regista a hora do envio do lembrete da véspera. */
-export function registarLembrete(ctx, marcacao) {
-  if (marcacao.lembrete?.enviadoEm) return null;
-  return ctx.mudar((doc) => {
+/**
+ * O aviso depois de Lembrar. Diz para onde a pessoa passou e, em vez de Desfazer, dá
+ * Não mandei, que apaga a hora do lembrete para a pessoa voltar aos lembretes por mandar
+ * (o WhatsApp abriu mas a mensagem não seguiu, o número estava errado, entrou alguém).
+ * @param {object} ctx
+ * @param {object} marcacao
+ * @param {'primeiro'|'segundo'} [qual]
+ * @returns {{texto:string, rotuloAcao:string, aoDesfazer:() => void}}
+ */
+export function avisoDoLembrete(ctx, marcacao, qual = 'primeiro') {
+  const campo = qual === 'segundo' ? 'segundoEm' : 'enviadoEm';
+  const nome = nomeDa(ctx, marcacao) ?? 'A pessoa';
+  return {
+    texto: `${nome} passou para À espera de resposta.`,
+    rotuloAcao: 'Não mandei',
+    aoDesfazer: () => {
+      const r = ctx.mudar((doc) => {
+        const m = doc.marcacoes.find((x) => x.id === marcacao.id);
+        if (m?.lembrete) m.lembrete[campo] = null;
+      });
+      if (r) ctx.anunciar?.(`${nome} volta aos lembretes por mandar`);
+    },
+  };
+}
+
+/** Regista a hora em que a dona abriu o WhatsApp com o lembrete (o primeiro ou o da véspera). */
+function registarUmLembrete(ctx, marcacao, qual) {
+  const campo = qual === 'segundo' ? 'segundoEm' : 'enviadoEm';
+  if (marcacao.lembrete?.[campo]) return null;
+  // Sem texto, o ctx.mudar não mostra o aviso com Desfazer. Este leva Não mandei.
+  const r = ctx.mudar((doc) => {
     const m = doc.marcacoes.find((x) => x.id === marcacao.id);
-    if (m) m.lembrete.enviadoEm = isoLisboa(ctx.agora());
-  }, { texto: 'Lembrete registado', destaque: marcacao.id, visto: true, aoVoltar: true });
+    if (m) m.lembrete[campo] = isoLisboa(ctx.agora());
+  }, { destaque: marcacao.id, visto: true, aoVoltar: true });
+  if (r) mostrarAviso(avisoDoLembrete(ctx, marcacao, qual));
+  return r;
 }
 
-/** A cliente respondeu SIM. */
+/** Regista a hora do envio do primeiro lembrete. */
+export function registarLembrete(ctx, marcacao) {
+  return registarUmLembrete(ctx, marcacao, 'primeiro');
+}
+
+/** Regista a hora do segundo lembrete, o da véspera a quem ainda não respondeu ao primeiro. */
+export function registarSegundoLembrete(ctx, marcacao) {
+  return registarUmLembrete(ctx, marcacao, 'segundo');
+}
+
+/** A pessoa respondeu SIM. */
 export function registarConfirmou(ctx, marcacao) {
-  return ctx.mudar((doc) => {
+  const r = ctx.mudar((doc) => {
     const m = doc.marcacoes.find((x) => x.id === marcacao.id);
     if (!m) return;
     const agora = isoLisboa(ctx.agora());
     m.lembrete.confirmadoEm = agora;
     if (!m.lembrete.enviadoEm) m.lembrete.enviadoEm = agora;
-  }, { texto: 'Marcada como confirmada', destaque: marcacao.id, visto: true });
+  }, { texto: `${nomeDa(ctx, marcacao) ?? 'A pessoa'} confirmou.`, destaque: marcacao.id, visto: true });
+  if (r) vibrar();
+  return r;
 }
 
-/** O sinal chegou ao MB WAY. */
+/** O adiantamento chegou ao MB WAY. */
 export function registarRecebi(ctx, marcacao) {
-  return ctx.mudar((doc) => {
+  const texto = `${nomeDa(ctx, marcacao) ?? 'A pessoa'} pagou o adiantamento de ${formatarEuros(marcacao.sinal.valorCent)}. Marcação confirmada.`;
+  const r = ctx.mudar((doc) => {
     const m = doc.marcacoes.find((x) => x.id === marcacao.id);
     if (!m) return;
     m.sinal.estado = 'recebido';
     m.sinal.recebidoEm = isoLisboa(ctx.agora());
-  }, { texto: `Sinal de ${formatarEuros(marcacao.sinal.valorCent)} recebido, marcação confirmada.`, destaque: marcacao.id, visto: true });
+  }, { texto, destaque: marcacao.id, visto: true });
+  if (r) vibrar();
+  return r;
 }
 
-/** Tira a marcação da app. */
+/** Tira a marcação da app, com as perdas dela. A ficha pede confirmação antes. */
 export function apagarMarcacao(ctx, marcacao) {
+  const nome = nomeDa(ctx, marcacao);
   return ctx.mudar((doc) => {
     doc.marcacoes = doc.marcacoes.filter((m) => m.id !== marcacao.id);
     doc.perdas = doc.perdas.filter((p) => p.marcacaoId !== marcacao.id);
-  }, { texto: 'Marcação apagada' });
+  }, { texto: nome ? `Marcação de ${nome} apagada.` : 'Marcação apagada.' });
 }
 
 /* ---------------------------------------------------------
-   Cartão de marcação
+   Botões de fecho
    --------------------------------------------------------- */
 
 /**
- * Cartão de uma marcação. O nome abre a ficha.
- * @param {object} ctx
- * @param {object} m marcação
- * @param {object} [opcoes]
- * @param {Node[]} [opcoes.acoes] botões por baixo
- * @param {boolean} [opcoes.mostrarDia] escreve o dia por cima da hora (Por fechar, Sinais)
- * @param {boolean} [opcoes.lembrete] mostra o estado do lembrete
- * @param {string} [opcoes.estado] 'por-fechar', 'atrasado' ou 'fechado'
- * @param {Node[]} [opcoes.extra] linhas a mais no corpo
- */
-export function cartaoMarcacao(ctx, m, { acoes = [], mostrarDia = false, lembrete = false, estado = null, extra = [] } = {}) {
-  const { loja } = ctx;
-  const agora = ctx.agora();
-  const cliente = loja.cliente(m.clienteId);
-  const servico = loja.servico(m.servicoId);
-  const etiquetas = [];
-  const resultado = etiquetaDoResultado(m.resultado);
-  if (resultado) etiquetas.push(resultado);
-  else {
-    const s = etiquetaDoSinal(m, loja.doc.regra, agora);
-    if (s) etiquetas.push(s);
-    if (lembrete) etiquetas.push(etiquetaDoLembrete(m));
-  }
-  if (cliente?.deConfianca && !m.resultado) etiquetas.push({ classe: 'etiqueta--neutra', texto: 'De confiança', icone: 'escudo' });
-
-  const destacado = ctx.destaque?.id === m.id;
-  const horaEl = h('time', { class: 'cartao-marcacao__hora', datetime: m.inicio },
-    formatarHora(m.inicio),
-    h('span', { class: 'cartao-marcacao__duracao' }, formatarDuracao(m.duracaoMin)));
-
-  const cartao = h('article', {
-    class: `cartao-marcacao${estado ? ` cartao-marcacao--${estado}` : ''}`,
-    dataset: { id: m.id },
-  },
-  horaEl,
-  h('div', { class: 'cartao-marcacao__corpo' },
-    mostrarDia ? h('p', { class: 'cartao-marcacao__quando' }, formatarDiaRelativo(m.inicio, agora).replace(/^./, (c) => c.toUpperCase())) : null,
-    h('h3', { class: 'cartao-marcacao__cliente' },
-      h('a', { class: 'cartao-marcacao__abrir', href: `#ficha/${encodeURIComponent(m.id)}` }, cliente?.nome ?? 'Cliente apagada')),
-    h('p', { class: 'cartao-marcacao__servico' }, `${servico?.nome ?? 'Serviço'}, ${formatarEuros(m.precoCent)}`),
-    extra,
-    etiquetas.length
-      ? h('div', { class: 'cartao-marcacao__estados' }, etiquetas.map((e) => {
-        const el = etiqueta(e);
-        if (destacado) el.classList.add('a-mudar');
-        return el;
-      }))
-      : null),
-  acoes.length ? h('div', { class: 'cartao-marcacao__acoes' }, acoes) : null);
-
-  if (destacado && ctx.destaque.visto) {
-    const alvo = h('span', { class: 'cartao-marcacao__visto' });
-    cartao.append(alvo);
-    requestAnimationFrame(() => desenharVisto(alvo, { circulo: true }));
-  }
-  return cartao;
-}
-
-/**
- * Botões para fechar uma marcação passada. Veio e Faltou à vista, e Desmarcou abre
- * as duas hipóteses no mesmo sítio (em cima da hora ou a tempo).
+ * Botões para fechar uma marcação passada, todos secundários (o verde fica para o que a
+ * dona tem mesmo de tocar a seguir). Veio e Faltou à vista, e Desmarcou abre as duas
+ * hipóteses no mesmo sítio (em cima da hora ou a tempo).
  */
 export function botoesDeFecho(ctx, m) {
   const caixa = h('div', { class: 'fecho' });
   const principais = () => [
     botao('Desmarcou', { classe: 'botao--secundario botao--pequeno', 'aria-expanded': 'false', onclick: mostrarDesmarcou }),
     botao('Faltou', { classe: 'botao--secundario botao--pequeno', iconeNome: 'falta', onclick: () => fecharMarcacao(ctx, m, 'faltou') }),
-    botao('Veio', { classe: 'botao--primario botao--pequeno', iconeNome: 'visto', onclick: () => fecharMarcacao(ctx, m, 'veio') }),
+    botao('Veio', { classe: 'botao--secundario botao--pequeno', iconeNome: 'visto', onclick: () => fecharMarcacao(ctx, m, 'veio') }),
   ];
   function mostrarDesmarcou() {
     caixa.replaceChildren(
@@ -257,20 +263,15 @@ export function decisaoPara(ctx, cliente, servico, inicio = null) {
   if (anterior) {
     const valor = formatarEuros(anterior.sinal.valorCent);
     const quando = anterior.sinal.recebidoEm ? ` a ${formatarDiaCurto(anterior.sinal.recebidoEm)}` : '';
-    return { pedir: false, valorCent: 0, motivo: 'sinal já pago', texto: `Sinal já pago, ${valor} recebidos${quando}, de uma marcação desmarcada a tempo`, transitado: anterior };
+    return { pedir: false, valorCent: 0, motivo: 'adiantamento já pago', texto: `Adiantamento já pago, ${valor} recebidos${quando}, de uma marcação desmarcada a tempo`, transitado: anterior };
   }
   if (decisao.pedir && inicio) {
     const horas = (inicio.getTime() - ctx.agora().getTime()) / 3600000;
     if (horas < HORAS_MINIMAS_PARA_SINAL) {
-      return { pedir: false, valorCent: 0, motivo: 'marcação muito perto', texto: `Sem sinal, a marcação é daqui a menos de ${HORAS_MINIMAS_PARA_SINAL} horas e o sinal não chegava a tempo` };
+      return { pedir: false, valorCent: 0, motivo: 'marcação muito perto', texto: `Sem adiantamento, a marcação é daqui a menos de ${HORAS_MINIMAS_PARA_SINAL} horas e o adiantamento não chegava a tempo` };
     }
   }
   return decisao;
-}
-
-/** Ícone pequeno com texto, para linhas de informação. */
-export function info(nomeIcone, texto) {
-  return h('p', { class: 'info' }, icone(nomeIcone, 'icone--pequeno'), texto);
 }
 
 export { botaoWhatsApp };

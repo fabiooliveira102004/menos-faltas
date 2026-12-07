@@ -1,11 +1,13 @@
 // Autor: Fábio Daniel Araújo Oliveira
-// Comportamento da montra do Menos Faltas. A calculadora das faltas em euros
-// (com os números a contar), o movimento ao descer, o tamanho da app dentro do
-// telemóvel desenhado, os botões Falar com o Fábio e Quero experimentar 30 dias e
-// os contactos extra do Fábio. Sem dependências, sem cookies
-// e sem enviar nada a lado nenhum. Tudo respeita prefers-reduced-motion.
+// Comportamento da montra do Menos Faltas. A calculadora das faltas em euros (o mês
+// em palhetas, como o quadro da app, e o ano a contar), os números dos passos que
+// rodam ao entrar, o movimento ao descer, a app dentro do telemóvel desenhado (só
+// carrega quando chega ao ecrã e, num telemóvel, fica só a ver), os botões Falar com
+// o Fábio e Quero experimentar 30 dias e os contactos extra do Fábio. Sem cookies e
+// sem enviar nada a lado nenhum. Tudo respeita prefers-reduced-motion.
 
 import { prefereMenosMovimento } from '../estilos/movimento.js';
+import { palhetas } from '../js/app/palhetas.js';
 import { formatarValor } from '../js/nucleo/contas.js';
 import { normalizarTelefone } from '../js/nucleo/telefone.js';
 import { linkWhatsApp } from '../js/nucleo/mensagens.js';
@@ -65,6 +67,29 @@ export function formatarEurosMontra(cent, finalCent = cent) {
   return `${formatarValorMontra(cent, finalCent)}\u00a0€`;
 }
 
+/** Nunca menos de três palhetas no número do mês, para o quadro não mudar de tamanho a cada toque. */
+export const PALHETAS_MINIMAS = 3;
+
+/**
+ * O número do mês como vai para as palhetas, sem o símbolo, com espaços normais (cada um é
+ * uma palheta vazia) e quantas palhetas leva. 10500 dá "105" em 3, 115550 dá "1 155,50" em 8.
+ * @param {number} cent
+ */
+export function textoDasPalhetas(cent) {
+  const texto = formatarValorMontra(cent).replace(/\u00a0/g, ' ');
+  return { texto, celulas: Math.max(PALHETAS_MINIMAS, texto.length) };
+}
+
+/**
+ * Quanto tempo uma volta das palhetas demora, em milissegundos, com uma folga. Segue as contas
+ * de js/app/palhetas.js (55 ms por letra, 32 ms de escada e até seis letras por célula), para a
+ * volta seguinte só começar depois de esta acabar e nunca saltar para trás.
+ * @param {number} celulas
+ */
+export function duracaoDaVolta(celulas) {
+  return Math.max(0, celulas - 1) * 32 + 6 * 55 + 40;
+}
+
 /* ---------------------------------------------------------
    Números que contam e que se podem interromper
    --------------------------------------------------------- */
@@ -79,9 +104,6 @@ function contarAte(el, ateCent, duracao = 900) {
   const estado = estadoContagem.get(el) ?? { atual: 0, pedido: 0 };
   cancelAnimationFrame(estado.pedido);
   el.value = String(Math.round(ateCent / 100));
-  // Valores com milhares e cêntimos (329 993,40) encolhem a letra para caberem no cartão.
-  el.closest('.numero-grande__valor')?.classList
-    .toggle('numero-grande__valor--longo', formatarValorMontra(ateCent).length > 8);
 
   const de = estado.atual;
   if (prefereMenosMovimento() || de === ateCent) {
@@ -103,6 +125,53 @@ function contarAte(el, ateCent, duracao = 900) {
 }
 
 /* ---------------------------------------------------------
+   O mês em palhetas
+   --------------------------------------------------------- */
+
+const CHAVE_MES = 'montra-mes';
+const CLASSE_MES = 'palhetas--numero';
+
+/**
+ * Põe o número do mês nas palhetas, a rodar a partir do que lá estava. Os toques seguidos
+ * no mais e no menos juntam-se numa só volta, e uma volta nunca começa a meio de outra.
+ */
+function criarQuadroDoMes(alvo) {
+  let espera = 0;
+  let livreEm = 0;
+  let pedido = null;
+
+  // O quadro sabe quantas palhetas há, para as encolher e ao € com números compridos.
+  const contar = (celulas) => alvo.parentElement?.style.setProperty('--celulas-mes', String(celulas));
+
+  const mostrar = () => {
+    espera = 0;
+    const { texto, celulas } = pedido;
+    contar(celulas);
+    alvo.replaceChildren(palhetas(CHAVE_MES, texto, { celulas, classe: CLASSE_MES, aDireita: true }));
+    livreEm = performance.now() + (prefereMenosMovimento() ? 0 : duracaoDaVolta(celulas));
+  };
+
+  return {
+    /** Palhetas vazias do tamanho certo, à espera da primeira volta. */
+    preparar(cent) {
+      const { celulas } = textoDasPalhetas(cent);
+      contar(celulas);
+      alvo.replaceChildren(palhetas(CHAVE_MES, '', { celulas, classe: CLASSE_MES, aDireita: true }));
+    },
+    /** logo, a primeira volta, sem esperar que a pessoa pare de mexer. */
+    mudar(cent, { logo = false } = {}) {
+      pedido = textoDasPalhetas(cent);
+      clearTimeout(espera);
+      if (logo) {
+        mostrar();
+        return;
+      }
+      espera = setTimeout(mostrar, Math.max(160, livreEm - performance.now()));
+    },
+  };
+}
+
+/* ---------------------------------------------------------
    Calculadora
    --------------------------------------------------------- */
 
@@ -115,10 +184,9 @@ function iniciarCalculadora() {
 
   const campoFaltas = form.querySelector('#calc-faltas');
   const campoPreco = form.querySelector('#calc-preco');
-  const resMes = form.querySelector('#res-mes');
   const resAno = form.querySelector('#res-ano');
   const leitor = form.querySelector('#res-leitor');
-  const valorAno = resAno.closest('.numero-grande__valor');
+  const quadroMes = criarQuadroDoMes(form.querySelector('#res-mes'));
 
   let esperaLeitor = 0;
   let primeiraVez = true;
@@ -128,16 +196,13 @@ function iniciarCalculadora() {
     const preco = lerNumero(campoPreco.value, LIMITE_PRECO_EUROS);
     const { mesCent, anoCent } = calcularPerda(faltas, preco);
 
-    contarAte(resMes, mesCent, primeiraVez ? 1100 : 700);
-    contarAte(resAno, anoCent, primeiraVez ? 1400 : 900);
+    quadroMes.mudar(mesCent, { logo: primeiraVez });
+    contarAte(resAno, anoCent, primeiraVez ? 1100 : 700);
     primeiraVez = false;
 
     if (mexeu) {
       valoresDaPessoa = { faltas: Math.round(faltas), preco };
       atualizarContacto();
-      valorAno.classList.remove('a-saltar');
-      void valorAno.offsetWidth; // recomeça a animação
-      valorAno.classList.add('a-saltar');
     }
 
     // O leitor de ecrã ouve só o resultado final, depois de a pessoa parar de escrever.
@@ -181,46 +246,72 @@ function iniciarCalculadora() {
     });
   }
 
-  // A primeira conta começa do zero mesmo antes de o resultado entrar no ecrã,
-  // para nunca se ver um 0 parado à espera. Com menos movimento, mostra logo o valor.
+  // A primeira volta das palhetas e a primeira conta do ano só começam quando o quadro
+  // está à vista. Até lá ficam as palhetas vazias e o ano a zero. Com menos movimento,
+  // mostra logo os valores.
   if (prefereMenosMovimento() || typeof IntersectionObserver !== 'function') {
     atualizar();
     return;
   }
-  resMes.textContent = formatarValorMontra(0);
+  quadroMes.preparar(calcularPerda(lerNumero(campoFaltas.value, LIMITE_FALTAS),
+    lerNumero(campoPreco.value, LIMITE_PRECO_EUROS)).mesCent);
   resAno.textContent = formatarValorMontra(0);
   const observador = new IntersectionObserver((entradas) => {
     if (!entradas.some((e) => e.isIntersecting)) return;
     observador.disconnect();
     atualizar();
-  }, { threshold: 0, rootMargin: '0px 0px 15% 0px' });
-  observador.observe(form.querySelector('.calculadora__resultado'));
+  }, { threshold: 0.5 });
+  observador.observe(form.querySelector('.calculadora__quadro'));
 }
 
 /* ---------------------------------------------------------
    Movimento ao descer
    --------------------------------------------------------- */
 
+// O que fazer quando um bloco é revelado, além de ganhar a classe.
+const aoRevelar = new WeakMap();
+
+function revelar(el) {
+  el.classList.add('revelado');
+  aoRevelar.get(el)?.();
+}
+
 function iniciarRevelar() {
   const alvos = [...document.querySelectorAll('[data-revelar]')];
   if (!alvos.length) return;
 
   if (prefereMenosMovimento() || typeof IntersectionObserver !== 'function') {
-    alvos.forEach((el) => el.classList.add('revelado'));
+    alvos.forEach(revelar);
     return;
   }
 
+  // Começa a revelar um pouco antes de o bloco entrar no ecrã, para que, ao descer
+  // depressa, nunca se veja um espaço vazio à espera da animação.
   const observador = new IntersectionObserver((entradas) => {
     for (const entrada of entradas) {
       if (!entrada.isIntersecting) continue;
-      entrada.target.classList.add('revelado');
+      revelar(entrada.target);
       observador.unobserve(entrada.target);
     }
   }, { threshold: 0, rootMargin: '0px 0px 10% 0px' });
-  // Começa a revelar um pouco antes de o bloco entrar no ecrã, para que, ao descer
-  // depressa, nunca se veja um espaço vazio à espera da animação.
 
   alvos.forEach((el) => observador.observe(el));
+}
+
+/**
+ * Os números dos passos são palhetas que rodam do vazio até ao algarismo quando o passo
+ * entra no ecrã. Sem JavaScript fica a palheta escrita no HTML.
+ */
+function iniciarPassos() {
+  document.querySelectorAll('.passo-montra').forEach((passo, i) => {
+    const alvo = passo.querySelector('.passo-montra__numero');
+    if (!alvo) return;
+    const chave = `montra-passo-${i + 1}`;
+    const numero = String(i + 1);
+    const opcoes = { celulas: 1, classe: 'palhetas--numero' };
+    alvo.replaceChildren(palhetas(chave, '', opcoes));
+    aoRevelar.set(passo, () => alvo.replaceChildren(palhetas(chave, numero, opcoes)));
+  });
 }
 
 // O filete por baixo do topo aparece quando a página desce.
@@ -245,6 +336,9 @@ function iniciarTopo() {
 /** Largura para que a app foi desenhada. O iframe tem sempre esta largura e é reduzido. */
 const LARGURA_APP = 390;
 
+/** A partir desta largura toca-se na app dentro do desenho. Abaixo, o desenho abre a demonstração. */
+const ECRA_LARGO = '(min-width: 880px)';
+
 function iniciarTelemovel() {
   const janela = document.querySelector('.telemovel__janela');
   const app = document.querySelector('.telemovel__app');
@@ -264,10 +358,38 @@ function iniciarTelemovel() {
   }
   ajustar();
 
+  // Num telemóvel a app fica só a ver, fora do foco e do leitor de ecrã. O botão
+  // Ver a demonstração, por baixo, abre-a em ecrã inteiro.
+  const largo = window.matchMedia?.(ECRA_LARGO);
+  const soVer = () => {
+    const ver = !(largo?.matches ?? true);
+    app.inert = ver;
+    if (ver) app.setAttribute('tabindex', '-1');
+    else app.removeAttribute('tabindex');
+  };
+  largo?.addEventListener?.('change', soVer);
+  soVer();
+
   // Quando a app carrega, o aviso de espera sai de baixo dela.
   app.addEventListener('load', () => {
-    if (espera) espera.hidden = true;
+    if (espera) espera.hidden = !!app.getAttribute('src');
   });
+
+  // A demonstração só carrega quando o telemóvel chega perto do ecrã, para a dona ver
+  // o quadro da app rodar para a primeira pessoa.
+  const carregar = () => {
+    if (!app.getAttribute('src') && app.dataset.src) app.setAttribute('src', app.dataset.src);
+  };
+  if (typeof IntersectionObserver !== 'function') {
+    carregar();
+    return;
+  }
+  const observador = new IntersectionObserver((entradas) => {
+    if (!entradas.some((e) => e.isIntersecting)) return;
+    observador.disconnect();
+    carregar();
+  }, { threshold: 0, rootMargin: '0px 0px 10% 0px' });
+  observador.observe(document.querySelector('.telemovel') ?? janela);
 }
 
 /* ---------------------------------------------------------
@@ -280,7 +402,7 @@ function iniciarTelemovel() {
  */
 function textoDoContacto(intencao = 'saber-mais') {
   const fecho = intencao === 'experimentar'
-    ? 'Queria experimentar os 30 dias no meu estúdio.'
+    ? 'Queria experimentar os 30 dias no meu negócio.'
     : 'Queria saber mais.';
   if (!valoresDaPessoa || valoresDaPessoa.faltas === 0) {
     return `Olá Fábio. Vi a página do Menos Faltas. ${fecho}`;
@@ -413,6 +535,7 @@ function iniciarContacto() {
    --------------------------------------------------------- */
 
 function arrancar() {
+  iniciarPassos();
   iniciarRevelar();
   iniciarTopo();
   iniciarCalculadora();
