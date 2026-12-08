@@ -16,7 +16,7 @@
    Muda no pousar do dedo (--dur-premir, curva padrão) e volta quando o dedo sai
    (--dur-soltar). A ação continua a correr no click. Os botões e as escolhas (também as da
    grelha e as dos serviços) encolhem para 0,97. As linhas (Agenda, Hoje, faltas, serviços,
-   listas e sugestões), os itens do menu, os dias da semana, os separadores e os botões de
+   sítios, listas e sugestões), os itens do menu, os dias da semana, os separadores e os botões de
    ícone ganham uma película de tinta a 6 %, por baixo do texto. Nunca as duas coisas juntas.
    Os outros ficheiros da app não põem fundo nem escala num :active, tirando a bola do
    interruptor e o cartão de marcação, que só a amostra do sistema de desenho ainda mostra.
@@ -40,14 +40,14 @@
    :where não pesa, para as regras de baixo (e um position de outro sítio) mandarem. */
 :where(.agenda-linha__abrir, .tarefa, .semana__dia:not(.semana__dia--escolhido), .menu__item,
   .toast__acao, .botao-icone, .separador, .lista__linha, button.falta-linha, .servico-linha,
-  .sugestao) {
+  .sitio-linha, .sugestao) {
   position: relative;
   isolation: isolate;
 }
 
 :where(.agenda-linha__abrir, .tarefa, .semana__dia:not(.semana__dia--escolhido), .menu__item,
   .toast__acao, .botao-icone, .separador, .lista__linha, button.falta-linha, .servico-linha,
-  .sugestao)::before {
+  .sitio-linha, .sugestao)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -60,18 +60,21 @@
 }
 
 :where(.agenda-linha__abrir, .semana__dia:not(.semana__dia--escolhido), .menu__item, .toast__acao,
-  .botao-icone, .separador, .lista__linha, button.falta-linha, .servico-linha, .sugestao):active::before,
+  .botao-icone, .separador, .lista__linha, button.falta-linha, .servico-linha, .sitio-linha,
+  .sugestao):active::before,
 .tarefa:has(> .tarefa__abrir:active)::before {
   opacity: var(--pelicula-forca, 0.06);
   transition-duration: var(--dur-premir);
 }
 
-/* As linhas da Agenda, do Hoje, das faltas e dos serviços escurecem à largura do ecrã, como
-   numa lista do telemóvel. As das listas em cartão e das sugestões ficam dentro do cartão. */
+/* As linhas da Agenda, do Hoje, das faltas, dos serviços e dos sítios escurecem à largura do
+   ecrã, como numa lista do telemóvel. As das listas em cartão e das sugestões ficam dentro do
+   cartão. */
 .agenda-linha__abrir::before,
 .tarefa::before,
 button.falta-linha::before,
-.servico-linha::before {
+.servico-linha::before,
+.sitio-linha::before {
   inset: 0 calc(var(--margem-ecra) * -1);
 }
 
@@ -98,14 +101,14 @@ button.falta-linha::before,
 
 /* Ligações de texto e o abrir e fechar de uma secção esmaecem um pouco. */
 :is(.grupo__ligacao, .cabecalho__ligacao, .faixa-demo__acao, .sinais-linha__nome, .aviso a,
-  summary) {
+  summary, .mensagem-previa__trocar) {
   transition:
     opacity var(--dur-soltar) var(--curva-padrao),
     text-decoration-color var(--dur-rapida) var(--curva-padrao);
 }
 
 :is(.grupo__ligacao, .cabecalho__ligacao, .faixa-demo__acao, .sinais-linha__nome, .aviso a,
-  summary):active {
+  summary, .mensagem-previa__trocar):active {
   opacity: 0.6;
   transition-duration: var(--dur-premir);
 }
@@ -246,7 +249,7 @@ html[data-par="par"]::view-transition-group(par) {
 }
 
 /* A caixa que viaja é opaca quando a linha vem do chão claro (Agenda, À espera de resposta,
-   Adiantamentos, Veio ou faltou?, a agenda do Hoje). Sem isto, o nome e a etiqueta da linha
+   Pré-pagamentos, Veio ou faltou?, a agenda do Hoje). Sem isto, o nome e a etiqueta da linha
    liam-se por cima do texto do ecrã que aparece ou se apaga. Vale nos dois sentidos. As linhas
    do quadro escuro do Hoje viajam sem fundo (app.js só pede o fundo para as outras). */
 html[data-par="par"][data-par-fundo]::view-transition-group(par) {

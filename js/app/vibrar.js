@@ -1,5 +1,5 @@
 // Autor: Fábio Daniel Araújo Oliveira
-// Vibração curta quando a dona confirma (Confirmou, Recebi o adiantamento, Veio). Só nos
+// Vibração curta quando a dona confirma (Confirmou, Recebi o pré-pagamento, Veio). Só nos
 // telemóveis que a têm (Android), só logo a seguir a um toque dela e só se não a desligou
 // nas Definições. A preferência fica numa chave própria do localStorage, fora dos dados,
 // e está ligada por omissão. No iPhone não há vibração e não se tenta nenhum truque.

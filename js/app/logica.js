@@ -10,7 +10,7 @@ import {
   estadoLembrete, sinalAtrasado, prazoDoSinal,
   normalizarTelefone, formatarTelefone, mascararTelefone,
   copiaEmFalta, aplicarAssinatura, obterModelo,
-  formatarDiaPerto, faseDoLembrete, diaDoPrimeiroLembrete,
+  formatarDiaPerto, faseDoLembrete, diaDoPrimeiroLembrete, concordar, PALAVRAS_GENERICAS,
 } from '../nucleo/index.js';
 
 /* ---------------------------------------------------------
@@ -207,12 +207,12 @@ export function etiquetaDoSinal(marcacao, regra, agora = new Date()) {
   const e = marcacao?.sinal?.estado;
   if (e === 'pedido') {
     return sinalAtrasado(marcacao, regra, agora)
-      ? { classe: 'etiqueta--atrasado', texto: 'Adiantamento atrasado', icone: 'relogio' }
-      : { classe: 'etiqueta--sinal-pedido', texto: 'Adiantamento pedido', icone: 'sinais' };
+      ? { classe: 'etiqueta--atrasado', texto: 'Pré-pagamento atrasado', icone: 'relogio' }
+      : { classe: 'etiqueta--sinal-pedido', texto: 'Pré-pagamento pedido', icone: 'sinais' };
   }
-  if (e === 'recebido') return { classe: 'etiqueta--recebido', texto: 'Adiantamento recebido', icone: 'visto' };
-  if (e === 'dispensado') return { classe: 'etiqueta--neutra', texto: 'Adiantamento dispensado', icone: 'sinais' };
-  if (e === 'devolvido') return { classe: 'etiqueta--neutra', texto: 'Adiantamento devolvido', icone: 'sinais' };
+  if (e === 'recebido') return { classe: 'etiqueta--recebido', texto: 'Pré-pagamento recebido', icone: 'visto' };
+  if (e === 'dispensado') return { classe: 'etiqueta--neutra', texto: 'Pré-pagamento dispensado', icone: 'sinais' };
+  if (e === 'devolvido') return { classe: 'etiqueta--neutra', texto: 'Pré-pagamento devolvido', icone: 'sinais' };
   return null;
 }
 
@@ -254,10 +254,15 @@ export function momentoCurto(x, agora = new Date()) {
 
 /**
  * Passos da linha do tempo da ficha. Marcada, sinal pedido e recebido (só quando há sinal),
- * lembrada, confirmou e o resultado.
+ * lembrada, confirmou e o resultado. Nas palavras do negócio ("Depois da sessão") e com o dia do
+ * lembrete que as tarefas da ficha mostram ("Na sexta", "Na véspera"), quando vêm.
+ * @param {object} marcacao
+ * @param {Date|string} [agora]
+ * @param {{palavra?:{singular:string, genero:'m'|'f'}, quandoLembrar?:string|null}} [opcoes]
  * @returns {{nome:string, quando:string, feito:boolean}[]}
  */
-export function linhaDoTempo(marcacao, agora = new Date()) {
+export function linhaDoTempo(marcacao, agora = new Date(), { palavra = PALAVRAS_GENERICAS.marcacao, quandoLembrar = null } = {}) {
+  const f = palavra.genero === 'f';
   const m = marcacao;
   const passos = [];
   const maiuscula = (t) => t.replace(/^./, (c) => c.toUpperCase());
@@ -266,16 +271,16 @@ export function linhaDoTempo(marcacao, agora = new Date()) {
 
   const s = m.sinal ?? {};
   if (s.estado === 'dispensado') {
-    passos.push({ nome: 'Adiantamento dispensado', quando: 'Desta vez', feito: true });
+    passos.push({ nome: 'Pré-pagamento dispensado', quando: 'Desta vez', feito: true });
   } else if (s.estado === 'recebido' && !s.recebidoEm && !s.pedidoEm) {
-    passos.push({ nome: 'Adiantamento já pago', quando: 'Numa marcação desmarcada a tempo', feito: true });
+    passos.push({ nome: 'Pré-pagamento já pago', quando: `${f ? 'Numa' : 'Num'} ${palavra.singular} ${concordar('desmarcado', palavra)} a tempo`, feito: true });
   } else if (s.estado && s.estado !== 'nao_pedido') {
-    passos.push({ nome: 'Adiantamento pedido', quando: quando(s.pedidoEm), feito: Boolean(s.pedidoEm) });
+    passos.push({ nome: 'Pré-pagamento pedido', quando: quando(s.pedidoEm), feito: Boolean(s.pedidoEm) });
     if (s.estado === 'devolvido') {
-      passos.push({ nome: 'Adiantamento devolvido', quando: quando(s.recebidoEm), feito: true });
+      passos.push({ nome: 'Pré-pagamento devolvido', quando: quando(s.recebidoEm), feito: true });
     } else {
       passos.push({
-        nome: 'Adiantamento recebido',
+        nome: 'Pré-pagamento recebido',
         quando: s.recebidoEm ? quando(s.recebidoEm) : 'À espera do MB WAY',
         feito: s.estado === 'recebido',
       });
@@ -283,7 +288,7 @@ export function linhaDoTempo(marcacao, agora = new Date()) {
   }
 
   const l = m.lembrete ?? {};
-  passos.push({ nome: 'Lembrada', quando: l.enviadoEm ? quando(l.enviadoEm) : 'Uns dias antes', feito: Boolean(l.enviadoEm) });
+  passos.push({ nome: 'Lembrada', quando: l.enviadoEm ? quando(l.enviadoEm) : quandoLembrar ?? 'Uns dias antes', feito: Boolean(l.enviadoEm) });
   if (l.segundoEm) passos.push({ nome: 'Lembrada outra vez', quando: quando(l.segundoEm), feito: true });
   passos.push({ nome: 'Confirmou', quando: l.confirmadoEm ? quando(l.confirmadoEm) : 'À espera do SIM', feito: Boolean(l.confirmadoEm) });
 
@@ -294,7 +299,7 @@ export function linhaDoTempo(marcacao, agora = new Date()) {
     return feitos;
   }
   const acabou = fimDaMarcacao(m).getTime() <= paraData(agora).getTime();
-  passos.push({ nome: 'Resultado', quando: acabou ? 'Por fechar' : 'Depois da marcação', feito: false });
+  passos.push({ nome: 'Resultado', quando: acabou ? 'Por fechar' : `Depois ${f ? 'da' : 'do'} ${palavra.singular}`, feito: false });
   return passos;
 }
 
@@ -335,7 +340,9 @@ export function telefoneParaMostrar(telefone, demo = false) {
  * vai sempre para ela. Sem número, o link abre sem destinatário.
  */
 export function destinoWhatsApp(cliente, numeroExperimente = '') {
-  return numeroExperimente || cliente?.telefone || '';
+  // Com a mãe ou o pai na ficha, as mensagens vão para o telemóvel deles.
+  const contacto = cliente?.contacto?.nome ? cliente.contacto : null;
+  return numeroExperimente || (contacto ? contacto.telefone || cliente?.telefone : cliente?.telefone) || '';
 }
 
 /* ---------------------------------------------------------
@@ -458,7 +465,7 @@ export function partesDaMensagem(modelo, valores = null) {
 
 /** Modelo em uso, com a assinatura do espaço já aplicada (o que a dona vê em Regra e mensagens). */
 export function modeloParaMostrar(chave, doc) {
-  return aplicarAssinatura(obterModelo(chave, doc.textos), doc.espaco?.assinatura);
+  return aplicarAssinatura(obterModelo(chave, doc.textos, doc.espaco), doc.espaco?.assinatura);
 }
 
 /* ---------------------------------------------------------
@@ -521,7 +528,9 @@ export function resumoDoDocumento(doc) {
 
 /** "Veio 3 vezes, nunca faltou" a partir de historicoCliente. */
 export function resumoHistorico(hist) {
-  const partes = [hist.vindas ? `Veio ${plural(hist.vindas, 'vez', 'vezes')}` : 'Ainda não veio'];
+  // Quem já vinha antes da app (jaCliente) não "ainda não veio".
+  const semVindas = hist.jaCliente ? 'Já vinha antes da app' : 'Ainda não veio';
+  const partes = [hist.vindas ? `Veio ${plural(hist.vindas, 'vez', 'vezes')}` : semVindas];
   partes.push(hist.faltas ? `faltou ${plural(hist.faltas, 'vez', 'vezes')}` : 'nunca faltou');
   if (hist.desmarcacoesTarde) partes.push(`desmarcou em cima da hora ${plural(hist.desmarcacoesTarde, 'vez', 'vezes')}`);
   return partes.join(', ');
@@ -661,14 +670,24 @@ export function semPartir(texto) {
 }
 
 /**
- * Um texto das mensagens pronto para o ecrã. MB WAY nunca se parte ao meio, e o hífen dos
- * pronomes (devolvo-o, diga-me) não deixa o pronome sozinho no início da linha. Só para mostrar,
- * o texto copiado ou enviado fica com espaços e hífenes normais.
+ * Pré-pagamento com o hífen que não parte (U+2011), para "pré-" nunca ficar no fim de uma linha e
+ * "pagamento" no início da outra. Vale no singular, no plural e em maiúsculas. Só para o ecrã, porque
+ * o texto copiado ou enviado pelo WhatsApp fica com o hífen normal. O h() de dom.js já o aplica a
+ * todo o texto que põe na página.
+ */
+export function semPartirPrePagamento(texto) {
+  return String(texto ?? '').replace(/(?<!\p{L})(pr[eé])-(?=pagamento)/giu, '$1\u2011');
+}
+
+/**
+ * Um texto das mensagens pronto para o ecrã. MB WAY nunca se parte ao meio, o hífen dos pronomes
+ * (devolvo-o, diga-me) não deixa o pronome sozinho no início da linha e o de pré-pagamento não parte
+ * a palavra. Só para mostrar, o texto copiado ou enviado fica com espaços e hífenes normais.
  */
 export function paraLer(texto) {
-  return String(texto ?? '')
+  return semPartirPrePagamento(String(texto ?? '')
     .replace(/MB WAY/g, 'MB\u00a0WAY')
-    .replace(/(\p{L})-(o|a|os|as|lo|la|los|las|lhe|lhes|me|te|se|nos|vos)(?![\p{L}-])/gu, '$1\u2011$2');
+    .replace(/(\p{L})-(o|a|os|as|lo|la|los|las|lhe|lhes|me|te|se|nos|vos)(?![\p{L}-])/gu, '$1\u2011$2'));
 }
 
 /* ---------------------------------------------------------
@@ -707,12 +726,12 @@ export function proximoDiaDeLembrar(marcacoes, regra, agora = new Date()) {
 }
 
 /**
- * Os dois estados do adiantamento por receber na etiqueta estreita da Agenda, da ficha e dos
- * Adiantamentos. "Falta o adiantamento" e "Adiantamento atrasado" partiam em duas linhas a 360 px.
+ * Os dois estados do pré-pagamento por receber na etiqueta estreita da Agenda, da ficha e dos
+ * Pré-pagamentos. "Falta o pré-pagamento" e "Pré-pagamento atrasado" partem em duas linhas a 360 px.
  * "Falta pagar" e "Não pagou" cabiam, mas ao lado de "Gelinho, 24 €" liam-se como o serviço por
  * pagar. Por isso a etiqueta fala do MB WAY, como "À espera do MB WAY" na linha do tempo, e do prazo,
- * como "Passou o prazo do adiantamento" no Hoje. A palavra adiantamento fica no título da tarefa da
- * ficha, no ecrã Adiantamentos e na linha do tempo, onde há espaço. MB WAY nunca parte ao meio.
+ * como "Passou o prazo do pré-pagamento" no Hoje. A palavra pré-pagamento fica no título da tarefa da
+ * ficha, no ecrã Pré-pagamentos e na linha do tempo, onde há espaço. MB WAY nunca parte ao meio.
  */
 export const ESTADOS_DO_ADIANTAMENTO = Object.freeze({
   porPagar: Object.freeze({ texto: 'Falta o MB\u00a0WAY', tom: 'espera' }),
@@ -721,7 +740,7 @@ export const ESTADOS_DO_ADIANTAMENTO = Object.freeze({
 
 /**
  * Estado de uma marcação numa linha da agenda (e na ficha), em palavras curtas, com o tom para a cor.
- * O resultado manda. Sem resultado, o adiantamento por receber vem antes do lembrete, porque sem ele
+ * O resultado manda. Sem resultado, o pré-pagamento por receber vem antes do lembrete, porque sem ele
  * a hora pode cair. Depois conta o lembrete. As palavras cabem numa etiqueta estreita, as compridas
  * ficam para a ficha ("Desmarcou tarde" aqui, "Desmarcou em cima da hora" na linha do tempo).
  * @returns {{texto:string, tom:'bom'|'mau'|'neutro'|'espera'|'fazer'}}

@@ -7,13 +7,15 @@
 import {
   registarResultado, isoLisboa, linkWhatsApp, formatarEuros, formatarTelefone,
   decidirSinal, valoresDaMarcacao, preencher, modeloParaMarcacao,
-  espacoComPreposicao, formatarDiaCurto, pedeSinalNaProxima,
+  espacoComPreposicao, formatarDiaCurto, pedeSinalNaProxima, concordar, paraData,
+  proximasDaSerie, proximaParaOPrePagamento,
 } from '../nucleo/index.js';
 import { mostrarToast } from '../../estilos/movimento.js';
 import { h, botao, botaoWhatsApp, semQuebra } from './dom.js';
 import { destinoWhatsApp, TEXTO_RESULTADO, sinalPorUsar } from './logica.js';
 import { trocarMarcacao } from './loja.js';
 import { vibrar } from './vibrar.js';
+import { negocioDe, maiuscula } from './negocio.js';
 
 // A frase que promete pedir sinal da próxima vez. O núcleo já troca a resposta sem sinal pela
 // que não promete nada, mas a resposta com sinal retido (ou um texto editado pela dona) ainda
@@ -29,10 +31,12 @@ const FRASE_SINAL_SEGUINTE = /\s*Da próxima vez que marcar,[^.]*\./;
  * @param {string} chave
  * @param {{marcacao?:object, cliente?:object, semSinalSeguinte?:boolean}} [opcoes]
  */
-export function modeloDa(ctx, chave, { marcacao = null, cliente = null, semSinalSeguinte = false } = {}) {
+export function modeloDa(ctx, chave, { marcacao = null, cliente = null, servico = null, semSinalSeguinte = false } = {}) {
   const doc = ctx.loja.doc;
+  // O serviço acerta a frase ("a sua avaliação de quinta"). Sem ele vai o da marcação.
+  const doServico = servico ?? (marcacao?.servicoId ? doc.servicos.find((s) => s.id === marcacao.servicoId) ?? null : null);
   const modelo = modeloParaMarcacao(chave, {
-    marcacao, cliente, espaco: doc.espaco, regra: doc.regra, textos: doc.textos, agora: ctx.agora(),
+    marcacao, cliente, servico: doServico, espaco: doc.espaco, regra: doc.regra, textos: doc.textos, agora: ctx.agora(),
   });
   return semSinalSeguinte ? modelo.replace(FRASE_SINAL_SEGUINTE, '') : modelo;
 }
@@ -96,7 +100,12 @@ function mostrarAviso({ texto, rotuloAcao, aoDesfazer }) {
   });
 }
 
-/** Fecha uma marcação com um resultado. Faltou e Desmarcou em cima da hora registam a perda. */
+/**
+ * Fecha uma marcação com um resultado. Faltou e Desmarcou em cima da hora registam a perda.
+ * Numa aula de uma série desmarcada a tempo, com o pré-pagamento recebido e não devolvido, o
+ * pré-pagamento passa para a próxima aula da série ainda sem nenhum (proximaParaOPrePagamento), com a
+ * mesma descrição, e o aviso diz para qual.
+ */
 export function fecharMarcacao(ctx, marcacao, resultado, { textoExtra = '', sinalDevolvido = false } = {}) {
   const agora = ctx.agora();
   const { marcacao: nova, perda } = registarResultado(marcacao, resultado, agora);
@@ -104,27 +113,46 @@ export function fecharMarcacao(ctx, marcacao, resultado, { textoExtra = '', sina
   const cliente = ctx.loja.cliente(marcacao.clienteId);
   const nomeCompleto = nomeDa(ctx, marcacao);
   const nome = nomeCompleto ?? 'A pessoa';
+  const doc = ctx.loja.doc;
+  const p = negocioDe(doc).palavras.marcacao;
+  const paraAProxima = resultado === 'desmarcou_a_tempo' && !sinalDevolvido
+    ? proximaParaOPrePagamento(doc.marcacoes ?? [], marcacao)
+    : null;
 
   // Curto. Quando há perda e a regra volta a pedir sinal a esta pessoa, diz-se já, numa
   // segunda frase. O valor decide-se na Nova marcação, onde a dona o pode dispensar.
   let texto = `${nome} ${TEXTO_RESULTADO[resultado].toLowerCase()}`;
   if (perda) {
     texto = `${nome} ${TEXTO_RESULTADO[resultado].toLowerCase()}, ${formatarEuros(perda.valorCent)} perdidos`;
-    if (perda.sinalRetidoCent) texto += `, e o adiantamento de ${formatarEuros(perda.sinalRetidoCent)} fica consigo`;
+    if (perda.sinalRetidoCent) texto += `, e o pré-pagamento de ${formatarEuros(perda.sinalRetidoCent)} fica consigo`;
   }
   if (resultado === 'libertada') {
     texto = nomeCompleto ? `Hora de ${nomeCompleto} libertada, não conta como falta` : 'Hora libertada, não conta como falta';
   }
   if (resultado === 'desmarcou_a_tempo' && marcacao.sinal?.estado === 'recebido') {
-    texto += sinalDevolvido ? ', e o adiantamento foi devolvido' : ', e o adiantamento fica para a próxima';
+    if (sinalDevolvido) texto += ', e o pré-pagamento foi devolvido';
+    else if (paraAProxima) texto += `, e o pré-pagamento passa para ${p.genero === 'f' ? 'a' : 'o'} ${p.singular} de ${formatarDiaCurto(paraAProxima.inicio)}`;
+    else texto += ', e o pré-pagamento fica para a próxima';
   }
   if (textoExtra) texto += textoExtra;
   texto = texto.replace(/[.\s]*$/, '.');
-  if (perda && pedeSinalNaProxima(ctx.loja.doc.regra, cliente)) texto += ' Da próxima vez pede-se um adiantamento.';
+  if (perda && pedeSinalNaProxima(doc.regra, cliente)) {
+    // As aulas seguintes da série já estão marcadas e nada lhes pede o pré-pagamento sozinho.
+    const seguintes = marcacao.serieId
+      ? proximasDaSerie(doc.marcacoes ?? [], marcacao.serieId, new Date(paraData(marcacao.inicio).getTime() + 1)).filter((x) => x.id !== marcacao.id)
+      : [];
+    const semPre = seguintes.some((x) => (x.sinal?.estado ?? 'nao_pedido') === 'nao_pedido');
+    texto += semPre
+      ? ` ${p.genero === 'f' ? 'As próximas' : 'Os próximos'} ${p.plural} já ${concordar('marcado', p, true)} continuam sem pré-pagamento.`
+      : ' Da próxima vez pede-se um pré-pagamento.';
+  }
 
-  const r = ctx.mudar((doc) => {
-    trocarMarcacao(doc, nova);
-    if (perda) doc.perdas.push(perda);
+  const r = ctx.mudar((d) => {
+    trocarMarcacao(d, nova);
+    if (perda) d.perdas.push(perda);
+    const proxima = paraAProxima ? d.marcacoes.find((x) => x.id === paraAProxima.id) : null;
+    // O pré-pagamento pago passa como já pago, sem datas, para não contar duas vezes.
+    if (proxima) proxima.sinal = { estado: 'recebido', valorCent: marcacao.sinal.valorCent, pedidoEm: null, recebidoEm: null, ref: marcacao.sinal.ref };
   }, { texto, destaque: marcacao.id, visto: resultado === 'veio' });
   // Vibra só no Veio, que é uma confirmação. Faltou, Desmarcou e Libertar não.
   if (r && resultado === 'veio') vibrar();
@@ -192,9 +220,10 @@ export function registarConfirmou(ctx, marcacao) {
   return r;
 }
 
-/** O adiantamento chegou ao MB WAY. */
+/** O pré-pagamento chegou ao MB WAY. "Sessão confirmada", "Aula confirmada", pela palavra do negócio. */
 export function registarRecebi(ctx, marcacao) {
-  const texto = `${nomeDa(ctx, marcacao) ?? 'A pessoa'} pagou o adiantamento de ${formatarEuros(marcacao.sinal.valorCent)}. Marcação confirmada.`;
+  const p = negocioDe(ctx.loja.doc).palavras.marcacao;
+  const texto = `${nomeDa(ctx, marcacao) ?? 'A pessoa'} fez o pré-pagamento de ${formatarEuros(marcacao.sinal.valorCent)}. ${maiuscula(p.singular)} ${concordar('confirmado', p)}.`;
   const r = ctx.mudar((doc) => {
     const m = doc.marcacoes.find((x) => x.id === marcacao.id);
     if (!m) return;
@@ -208,10 +237,12 @@ export function registarRecebi(ctx, marcacao) {
 /** Tira a marcação da app, com as perdas dela. A ficha pede confirmação antes. */
 export function apagarMarcacao(ctx, marcacao) {
   const nome = nomeDa(ctx, marcacao);
+  const p = negocioDe(ctx.loja.doc).palavras.marcacao;
+  const apagada = `${maiuscula(p.singular)}${nome ? ` de ${nome}` : ''} ${concordar('apagado', p)}.`;
   return ctx.mudar((doc) => {
     doc.marcacoes = doc.marcacoes.filter((m) => m.id !== marcacao.id);
-    doc.perdas = doc.perdas.filter((p) => p.marcacaoId !== marcacao.id);
-  }, { texto: nome ? `Marcação de ${nome} apagada.` : 'Marcação apagada.' });
+    doc.perdas = doc.perdas.filter((x) => x.marcacaoId !== marcacao.id);
+  }, { texto: apagada });
 }
 
 /* ---------------------------------------------------------
@@ -263,12 +294,12 @@ export function decisaoPara(ctx, cliente, servico, inicio = null) {
   if (anterior) {
     const valor = formatarEuros(anterior.sinal.valorCent);
     const quando = anterior.sinal.recebidoEm ? ` a ${formatarDiaCurto(anterior.sinal.recebidoEm)}` : '';
-    return { pedir: false, valorCent: 0, motivo: 'adiantamento já pago', texto: `Adiantamento já pago, ${valor} recebidos${quando}, de uma marcação desmarcada a tempo`, transitado: anterior };
+    return { pedir: false, valorCent: 0, motivo: 'pré-pagamento já pago', texto: `Pré-pagamento já pago, ${valor} recebidos${quando}, de uma marcação desmarcada a tempo`, transitado: anterior };
   }
   if (decisao.pedir && inicio) {
     const horas = (inicio.getTime() - ctx.agora().getTime()) / 3600000;
     if (horas < HORAS_MINIMAS_PARA_SINAL) {
-      return { pedir: false, valorCent: 0, motivo: 'marcação muito perto', texto: `Sem adiantamento, a marcação é daqui a menos de ${HORAS_MINIMAS_PARA_SINAL} horas e o adiantamento não chegava a tempo` };
+      return { pedir: false, valorCent: 0, motivo: 'marcação muito perto', texto: `Sem pré-pagamento, a marcação é daqui a menos de ${HORAS_MINIMAS_PARA_SINAL} horas e o pré-pagamento não chegava a tempo` };
     }
   }
   return decisao;

@@ -5,7 +5,7 @@
 // Linha de código, versão 1
 //   MF1|antes=4,12800|depois=2,4900|sinais=3,3000|inicio=2026-11-09|marcacoes=48,33|segurado=1000|dias=27
 // antes e depois são "ocorrências,cêntimos perdidos" (faltas mais desmarcações em cima da hora),
-// sinais é "recebidos,cêntimos" dos adiantamentos (o nome do campo fica, para o painel ler os resumos
+// sinais é "recebidos,cêntimos" dos pré-pagamentos (o nome do campo fica, para o painel ler os resumos
 // antigos). Os quatro primeiros campos são obrigatórios, os outros opcionais.
 
 import { calcularNumeros, formatarEuros, formatarPercentagem } from './contas.js';
@@ -60,8 +60,8 @@ export function gerarResumo(doc, agora = new Date()) {
       ? `Regra em vigor desde ${formatarDia(n.inicio)}, há ${plural(n.diasDesdeInicio, 'dia', 'dias')}.`
       : `A regra ainda não começou. Entra em vigor a ${formatarDiaCurto(n.inicio)}.`,
     `Nas quatro semanas antes, ${linhaDoPeriodo(n.antes)}.`,
-    `Desde a regra, ${linhaDoPeriodo(n.depois)}, e ${formatarEuros(n.depois.seguradoCent)} em adiantamentos que ficaram comigo.`,
-    `Adiantamentos recebidos, ${n.depois.sinaisRecebidos} no valor de ${formatarEuros(n.depois.sinaisRecebidosCent)}.`,
+    `Desde a regra, ${linhaDoPeriodo(n.depois)}, e ${formatarEuros(n.depois.seguradoCent)} em pré-pagamentos que ficaram comigo.`,
+    `Pré-pagamentos recebidos, ${n.depois.sinaisRecebidos} no valor de ${formatarEuros(n.depois.sinaisRecebidosCent)}.`,
   ];
   if (n.antes.taxa !== null && n.depois.taxa !== null) {
     linhas.push(`Taxa de faltas por marcação, ${formatarPercentagem(n.antes.taxa)} antes e ${formatarPercentagem(n.depois.taxa)} depois.`);

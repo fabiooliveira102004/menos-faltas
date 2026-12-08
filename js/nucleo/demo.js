@@ -20,11 +20,17 @@
 //   parar a um link wa.me e aparecem mascarados. O MB WAY também é inventado, só para o
 //   espaço ter um número (a app troca-o nas mensagens da demonstração).
 // - A descrição do MB WAY é o nome e o dia ("Carla 7 dez"), como numa marcação feita na app.
+// - O Malva faz unhas e pestanas (espaco.areas), atende num sítio só, em Braga, e a manutenção tem
+//   dois preços com nome, Normal (35 €) e Até 3 semanas (30 €). A Rosa, que vem de 3 em 3 semanas,
+//   está marcada amanhã com o segundo. A Joana paga o Normal, para os Números ficarem iguais.
 
 import { diaLisboa, somarDias, dataDeLisboa, somarHoras, isoLisboa, paraData } from './datas.js';
 import { documentoVazio, criarServico, criarCliente, criarMarcacao } from './armazenamento.js';
 import { REGRA_PADRAO, valorDoSinal, refDaMarcacao } from './regra.js';
 import { ARTIGOS } from './mensagens.js';
+import { areasValidas } from './tipos.js';
+import { completarEspaco } from './sitios.js';
+import { validarPrecos } from './precos.js';
 import { registarResultado, perdaRapida } from './contas.js';
 import { novoId } from './ids.js';
 
@@ -38,6 +44,13 @@ export const SERVICOS_SUGERIDOS = Object.freeze([
 
 /** O estúdio inventado da demonstração genérica. */
 export const ESTUDIO_DEMO = Object.freeze({ nome: 'Estúdio Malva', cidade: 'Braga' });
+/** As áreas do Estúdio Malva. */
+export const AREAS_DEMO = Object.freeze(['unhas', 'pestanas']);
+/** Os preços com nome da manutenção do Malva. O primeiro é o preço de sempre. */
+export const PRECOS_DA_MANUTENCAO_DEMO = Object.freeze([
+  Object.freeze({ nome: 'Normal', precoCent: 3500 }),
+  Object.freeze({ nome: 'Até 3 semanas', precoCent: 3000 }),
+]);
 
 /** A regra começou há tantos dias. */
 export const DIAS_DESDE_A_REGRA = 27;
@@ -52,9 +65,11 @@ const telefoneInventado = (n) => `351970${String(n).padStart(6, '0')}`;
 
 /**
  * Verifica o JSON de uma demonstração personalizada (publico/d/<codigo>.json).
- * @param {unknown} json { nome, cidade, artigo?, servicos: [{ nome, precoCent, duracaoMin }] }
- *   artigo é opcional ("o", "a", "os", "as" ou "" sem artigo), para "no" ou "nas" antes do nome
- * @returns {{nome:string, cidade:string, artigo?:string, servicos:{nome:string, precoCent:number, duracaoMin:number}[]}|null}
+ * @param {unknown} json { nome, cidade, artigo?, areas?, servicos: [{ nome, precoCent, duracaoMin, precos? }] }
+ *   artigo é opcional ("o", "a", "os", "as" ou "" sem artigo), para "no" ou "nas" antes do nome.
+ *   areas é opcional (os tipos de negócio, ["cabeleireiro", "unhas"]). precos é opcional em cada
+ *   serviço ([{ nome, precoCent }], o primeiro igual a precoCent). Sem eles o resultado fica igual.
+ * @returns {{nome:string, cidade:string, artigo?:string, areas?:string[], servicos:{nome:string, precoCent:number, duracaoMin:number, precos?:object[]}[]}|null}
  */
 export function validarDemoPersonalizada(json) {
   if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
@@ -69,10 +84,21 @@ export function validarDemoPersonalizada(json) {
     if (n === '' || n.length > 60) return null;
     if (!Number.isInteger(s.precoCent) || s.precoCent < 100 || s.precoCent > 100000) return null;
     if (!Number.isInteger(s.duracaoMin) || s.duracaoMin < 5 || s.duracaoMin > 600) return null;
-    servicos.push({ nome: n, precoCent: s.precoCent, duracaoMin: s.duracaoMin });
+    const servico = { nome: n, precoCent: s.precoCent, duracaoMin: s.duracaoMin };
+    if (s.precos !== undefined) {
+      const v = validarPrecos(s.precos);
+      if (!v.ok || v.precos[0].precoCent !== s.precoCent) return null;
+      servico.precos = v.precos;
+    }
+    servicos.push(servico);
   }
   if (json.artigo !== undefined && json.artigo !== null && !ARTIGOS.includes(json.artigo)) return null;
-  return ARTIGOS.includes(json.artigo) ? { nome, cidade, artigo: json.artigo, servicos } : { nome, cidade, servicos };
+  const resultado = ARTIGOS.includes(json.artigo) ? { nome, cidade, artigo: json.artigo, servicos } : { nome, cidade, servicos };
+  if (json.areas !== undefined) {
+    if (!Array.isArray(json.areas) || areasValidas(json.areas).length !== json.areas.length) return null;
+    resultado.areas = [...json.areas];
+  }
+  return resultado;
 }
 
 /**
@@ -131,7 +157,12 @@ export function gerarDemo({ agora = new Date(), personalizada = null, gerarId = 
   const hoje = diaLisboa(agoraData);
   const inicioRegra = somarDias(hoje, -DIAS_DESDE_A_REGRA);
   const dados = personalizada ? validarDemoPersonalizada(personalizada) : null;
-  const base = dados ?? { ...ESTUDIO_DEMO, servicos: SERVICOS_SUGERIDOS };
+  // O Malva faz unhas e pestanas, e a manutenção tem dois preços com nome.
+  const base = dados ?? {
+    ...ESTUDIO_DEMO,
+    areas: AREAS_DEMO,
+    servicos: SERVICOS_SUGERIDOS.map((s) => (s.nome === 'Manutenção de gel' ? { ...s, precos: PRECOS_DA_MANUTENCAO_DEMO } : s)),
+  };
 
   const doc = documentoVazio(somarDias(inicioRegra, -40));
   doc.meta.demo = true;
@@ -142,6 +173,9 @@ export function gerarDemo({ agora = new Date(), personalizada = null, gerarId = 
     mbway: telefoneInventado(123210),
     assinatura: 'obrigada',
     whatsappDoFabio: '',
+    areas: [...(base.areas ?? [])],
+    sitios: [],
+    domicilio: false,
   };
   if (typeof base.artigo === 'string') doc.espaco.artigo = base.artigo;
   doc.regra = { ...REGRA_PADRAO, inicio: inicioRegra, marcacoesAntes: MARCACOES_ANTES_DEMO, nivel: 3 };
@@ -196,8 +230,8 @@ export function gerarDemo({ agora = new Date(), personalizada = null, gerarId = 
     pedidoEm: isoLisboa(pedidoEm), recebidoEm: null, ref: novaRef(cli, inicio),
   });
   const domingo = (d) => dataDeLisboa(d, '12:00').getUTCDay() === 0;
-  const marcar = ({ cli, servico, inicio, sinal, criadaEm, lembrete }) => {
-    const m = criarMarcacao({ clienteId: cli.id, servico, inicio, sinal, agora: criadaEm, gerarId });
+  const marcar = ({ cli, servico, inicio, sinal, criadaEm, lembrete, preco }) => {
+    const m = criarMarcacao({ clienteId: cli.id, servico, inicio, sinal, preco, agora: criadaEm, gerarId });
     if (lembrete?.enviadoEm) m.lembrete.enviadoEm = isoLisboa(lembrete.enviadoEm);
     if (lembrete?.confirmadoEm) m.lembrete.confirmadoEm = isoLisboa(lembrete.confirmadoEm);
     return m;
@@ -301,7 +335,8 @@ export function gerarDemo({ agora = new Date(), personalizada = null, gerarId = 
       { cli: ines, servico: caro, sinal: (s, i) => sinalRecebido(ines, i, s, somarHoras(agoraData, -26), somarHoras(agoraData, -24)) },
       { cli: carla, servico: barato, sinal: (s, i) => sinalPedido(carla, i, s, somarHoras(agoraData, -3)) },
       { cli: marta, servico: outro, lembrete: 'lembrada' },
-      { cli: rosa, servico: manutencao, lembrete: 'confirmou' },
+      // A Rosa vem de 3 em 3 semanas e paga o segundo preço da manutenção, quando o há.
+      { cli: rosa, servico: manutencao, lembrete: 'confirmou', preco: manutencao.precos?.[1] ?? null },
       { cli: ana, servico: outro === barato ? caro : barato, sinal: (s, i) => sinalPedido(ana, i, s, somarHoras(agoraData, -2)) },
     ];
     let inicio = quando(amanha, '09:30');
@@ -311,7 +346,7 @@ export function gerarDemo({ agora = new Date(), personalizada = null, gerarId = 
       if (p.lembrete) lembrete.enviadoEm = somarHoras(agoraData, -1);
       if (p.lembrete === 'confirmou') lembrete.confirmadoEm = somarHoras(agoraData, -0.5);
       const m = marcar({
-        cli: p.cli, servico: p.servico, inicio, criadaEm, lembrete,
+        cli: p.cli, servico: p.servico, inicio, criadaEm, lembrete, preco: p.preco ?? undefined,
         sinal: p.sinal ? p.sinal(p.servico, inicio) : undefined,
       });
       // Datas de criação nunca no futuro nem depois do pedido do sinal.
@@ -342,6 +377,12 @@ export function gerarDemo({ agora = new Date(), personalizada = null, gerarId = 
       }
     }
   }
+
+  // O sítio de sempre, criado no fim para os identificadores de antes ficarem iguais. Todas as
+  // marcações ficam nele.
+  doc.espaco = completarEspaco(doc.espaco, { gerarId });
+  const sitioId = doc.espaco.sitios[0].id;
+  for (const m of marcacoes) m.sitioId = sitioId;
 
   marcacoes.sort((a, b) => paraData(a.inicio) - paraData(b.inicio));
   doc.marcacoes = marcacoes;

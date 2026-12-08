@@ -3,11 +3,13 @@
 // Por baixo do título, quantas marcações há hoje e a que horas é a próxima. Depois o quadro dos
 // lembretes, com a próxima pessoa em palhetas, quantas pessoas já foram lembradas hoje numa barra
 // fina e o botão que abre o WhatsApp dela (ao voltar, o quadro roda para a seguinte), quem ainda
-// não respondeu (Confirmou), os adiantamentos por receber (Recebi), as marcações que passaram sem
+// não respondeu (Confirmou), os pré-pagamentos por receber (Recebi), as marcações que passaram sem
 // resultado (Veio ou faltou?) e por fim a agenda de hoje, ou a de amanhã quando o dia de hoje já
 // acabou. Sem lembretes por mandar o quadro diz TUDO LEMBRADO, e quando também os outros grupos
 // ficam vazios e as marcações de hoje já acabaram com resultado diz TUDO EM DIA, uma vez por dia,
 // com os números reais do dia. No nível 1, só a regra e as faltas, fica o Registar falta.
+// Tudo nas palavras do negócio (2 de 6 pacientes lembrados, Teve aula?, Aulas de hoje), com o
+// sítio só quando há mais do que um e a mãe ou o pai a quem vai a mensagem.
 
 import {
   formatarDia, formatarHora, formatarEuros, hoje as diaDeHoje, primeiroNome, formatarDiaPerto,
@@ -22,11 +24,19 @@ import {
   linkPara, registarLembrete, registarSegundoLembrete, registarConfirmou, registarRecebi, botoesDeFecho,
 } from '../acoes.js';
 import {
-  porFechar, deHoje, doDia, sinaisPendentes, avisoCopia, diasDesdeCopia, plural, resumoDaFila, proximoDiaDeLembrar,
+  porFechar, deHoje, doDia, sinaisPendentes, avisoCopia, diasDesdeCopia, resumoDaFila, proximoDiaDeLembrar,
   fimDaMarcacao, RESULTADOS_CANCELADOS,
 } from '../logica.js';
+import {
+  negocioDe, textoDosLembrados, textoDoResto, tituloDaAgenda, sitioComum, sitioDaLinha, servicoComPreco, paraQuemVai,
+} from '../negocio.js';
+import { quantos, concordar, sitioComPreposicao } from '../../nucleo/index.js';
 
 const maiuscula = (t) => t.replace(/^./, (c) => c.toUpperCase());
+
+// As palavras de quando ninguém diz o negócio (as funções exportadas, chamadas pelos testes).
+const PESSOA = Object.freeze({ singular: 'pessoa', plural: 'pessoas', genero: 'f' });
+const MARCACAO = Object.freeze({ singular: 'marcação', plural: 'marcações', genero: 'f' });
 
 // Quantas palhetas tem a linha do nome no quadro. Cabe a 360 px com letra legível.
 const CELULAS_DO_NOME = 14;
@@ -55,6 +65,7 @@ export function ecraHoje(ctx) {
   const { loja } = ctx;
   const doc = loja.doc;
   const agora = ctx.agora();
+  const negocio = negocioDe(doc);
   const temMarcacoes = doc.marcacoes.length > 0;
   const partes = [cabecalhoPrincipal(ctx, tituloDoDia(agora), temMarcacoes ? ligacaoDeHoje(doc, agora) : null, { nova: temMarcacoes })];
   const corpo = h('div', { class: 'pilha pilha--hoje' });
@@ -81,7 +92,7 @@ export function ecraHoje(ctx) {
     corpo.append(grupo('espera', 'À espera de resposta', aEspera.length,
       h('ul', { class: 'tarefas', role: 'list' }, aEspera.map((m) => linhaComAcao(ctx, m, {
         grupo: 'espera',
-        detalhe: quandoFoi(m, agora),
+        detalhe: comSitio(quandoFoi(m, agora), m, doc.espaco),
         acao: botao('Confirmou', {
           classe: 'botao--secundario botao--pequeno', iconeNome: 'visto',
           'aria-label': `Confirmou, ${nomeDe(ctx, m, true)}`, onclick: () => registarConfirmou(ctx, m),
@@ -89,33 +100,34 @@ export function ecraHoje(ctx) {
       })))));
   }
 
-  // 3. Os adiantamentos por receber, os atrasados primeiro. O título é só Adiantamentos, como o
-  // ecrã que Ver todos abre. Adiantamentos por receber empurrava o Ver todos para baixo a 360 px.
+  // 3. Os pré-pagamentos por receber, os atrasados primeiro. O título é só Pré-pagamentos, como o
+  // ecrã que Ver todos abre. Pré-pagamentos por receber empurrava o Ver todos para baixo a 360 px.
   if (sinais.length) {
-    corpo.append(grupo('sinais', 'Adiantamentos', sinais.length,
+    corpo.append(grupo('sinais', 'Pré-pagamentos', sinais.length,
       h('ul', { class: 'tarefas', role: 'list' }, sinais.map(({ marcacao: m, prazo, atrasado }) => linhaComAcao(ctx, m, {
         grupo: 'sinais',
         titulo: `${nomeDe(ctx, m, true)}, ${formatarEuros(m.sinal.valorCent)}`,
         detalhe: atrasado
-          ? h('span', { class: 'texto-atencao' }, 'Passou o prazo do adiantamento')
+          ? h('span', { class: 'texto-atencao' }, 'Passou o prazo do pré-pagamento')
           : `MB WAY até ${prazo ? formatarPrazo(prazo, agora) : 'à marcação'}`,
         acao: botao('Recebi', {
-          classe: 'botao--secundario botao--pequeno', 'aria-label': `Recebi o adiantamento de ${nomeDe(ctx, m)}`,
+          classe: 'botao--secundario botao--pequeno', 'aria-label': `Recebi o pré-pagamento de ${nomeDe(ctx, m)}`,
           onclick: () => registarRecebi(ctx, m),
         }),
       }))),
       h('a', { class: 'grupo__ligacao', href: '#sinais' }, 'Ver todos')));
   }
 
-  // 4. Marcações que já passaram e ainda não têm resultado.
+  // 4. Marcações que já passaram e ainda não têm resultado. "Teve aula?" nas explicações.
   if (abertas.length) {
-    corpo.append(grupo('fechar', 'Veio ou faltou?', abertas.length,
+    corpo.append(grupo('fechar', negocio.textos.fecho, abertas.length,
       h('ul', { class: 'tarefas', role: 'list' }, abertas.map((m) => h('li', {
         class: 'tarefa tarefa--fecho', dataset: { id: m.id }, style: `view-transition-name: ${nomeDeTransicao('fechar', m.id)}`,
       },
       h('a', { class: 'tarefa__abrir', href: `#ficha/${encodeURIComponent(m.id)}` },
         h('span', { class: 'tarefa__titulo' }, nomeDe(ctx, m, true)),
-        h('span', { class: 'tarefa__detalhe' }, [quandoE(m, agora), loja.servico(m.servicoId)?.nome].filter(Boolean).join(', '))),
+        h('span', { class: 'tarefa__detalhe' },
+          [quandoE(m, agora), servicoComPreco(loja.servico(m.servicoId), m), sitioDaLinha(m, doc.espaco)].filter(Boolean).join(', '))),
       botoesDeFecho(ctx, m))))));
   }
 
@@ -139,7 +151,7 @@ export function ecraHoje(ctx) {
 
 /** A linha por baixo do título, que abre a agenda de hoje. */
 function ligacaoDeHoje(doc, agora) {
-  const texto = resumoDeHoje(doc.marcacoes, agora);
+  const texto = resumoDeHoje(doc.marcacoes, agora, { palavra: negocioDe(doc).palavras.marcacao, espaco: doc.espaco });
   // As duas últimas palavras ficam com a seta, para ela nunca cair sozinha na linha de baixo.
   const corte = texto.lastIndexOf(' ', texto.lastIndexOf(' ') - 1) + 1;
   return h('a', { class: 'cabecalho__sub cabecalho__ligacao', href: `#agenda/${diaDeHoje(agora)}` },
@@ -148,18 +160,26 @@ function ligacaoDeHoje(doc, agora) {
 
 /**
  * Quantas marcações há hoje e a que horas é a próxima. "3 marcações, a próxima às 12h00",
- * "Hoje não há mais marcações" ou "Hoje não há marcações". As desmarcadas não contam.
+ * "Hoje não há mais marcações" ou "Hoje não há marcações". As desmarcadas não contam. Com a
+ * palavra do negócio ("3 aulas, a próxima às 16h00") e, entre vários sítios, o sítio quando são
+ * todas no mesmo ("3 marcações em Braga, a próxima às 11h30").
+ * @param {object[]} marcacoes
+ * @param {Date} agora
+ * @param {{palavra?:{singular:string, plural:string, genero:'m'|'f'}, espaco?:object|null}} [opcoes]
  */
-export function resumoDeHoje(marcacoes, agora) {
+export function resumoDeHoje(marcacoes, agora, { palavra = MARCACAO, espaco = null } = {}) {
   const t = paraData(agora).getTime();
   const dia = doDia(marcacoes, diaDeHoje(agora)).filter((m) => !RESULTADOS_CANCELADOS.includes(m.resultado));
-  if (!dia.length) return 'Hoje não há marcações';
-  const quantas = plural(dia.length, 'marcação', 'marcações');
+  if (!dia.length) return `Hoje não há ${palavra.plural}`;
+  const sitio = espaco ? sitioComum(dia, espaco) : null;
+  const quantas = `${quantos(dia.length, palavra)}${sitio ? ` ${sitioComPreposicao('em', sitio)}` : ''}`;
+  // "a próxima", "a última" (todas as palavras de marcação são femininas, mas fica certo nas outras).
+  const a = palavra.genero === 'f' ? 'a' : 'o';
   const proxima = dia.find((m) => paraData(m.inicio).getTime() > t);
-  if (proxima) return `${quantas}, ${dia.length === 1 ? 'às' : 'a próxima às'} ${formatarHora(proxima.inicio)}`;
+  if (proxima) return `${quantas}, ${dia.length === 1 ? 'às' : `${a} próxim${a} às`} ${formatarHora(proxima.inicio)}`;
   const aDecorrer = dia.filter((m) => fimDaMarcacao(m).getTime() > t).at(-1);
-  if (aDecorrer) return `${quantas}, ${dia.length === 1 ? 'agora' : 'a última'} até ${formatarHora(fimDaMarcacao(aDecorrer))}`;
-  return 'Hoje não há mais marcações';
+  if (aDecorrer) return `${quantas}, ${dia.length === 1 ? 'agora' : `${a} últim${a}`} até ${formatarHora(fimDaMarcacao(aDecorrer))}`;
+  return `Hoje não há mais ${palavra.plural}`;
 }
 
 /**
@@ -176,15 +196,20 @@ export function diaDaAgendaNoHoje(marcacoes, agora) {
   return doDia(marcacoes, amanhaDia).length ? amanhaDia : hojeDia;
 }
 
-/** A agenda de hoje (ou de amanhã), em colunas. Sem nada nesse dia, não aparece. */
+/**
+ * A agenda de hoje (ou de amanhã), em colunas. Sem nada nesse dia, não aparece. "Aulas de hoje" nas
+ * explicações. Entre vários sítios, quando todas são no mesmo, o sítio vai no título ("Agenda de
+ * hoje, Braga") e sai das linhas.
+ */
 function grupoDaAgenda(ctx, agora) {
   const doc = ctx.loja.doc;
   const dia = diaDaAgendaNoHoje(doc.marcacoes, agora);
   const deAmanha = dia !== diaDeHoje(agora);
   const lista = deAmanha ? doDia(doc.marcacoes, dia) : deHoje(doc.marcacoes, agora);
   if (!lista.length) return null;
-  return grupo('agenda', deAmanha ? 'Agenda de amanhã' : 'Agenda de hoje', null,
-    h('ol', { class: 'agenda', role: 'list' }, lista.map((m) => linhaDaAgenda(ctx, m, agora))),
+  const sitio = sitioComum(lista, doc.espaco);
+  return grupo('agenda', tituloDaAgenda(negocioDe(doc), { amanha: deAmanha, sitio }), null,
+    h('ol', { class: 'agenda', role: 'list' }, lista.map((m) => linhaDaAgenda(ctx, m, agora, { comSitio: !sitio }))),
     h('a', { class: 'grupo__ligacao', href: `#agenda/${dia}` }, 'Ver a semana'));
 }
 
@@ -198,21 +223,28 @@ function grupoDaAgenda(ctx, agora) {
  */
 function painelDosLembretes(ctx, agora, fila, arrumado) {
   const doc = ctx.loja.doc;
+  const negocio = negocioDe(doc);
   const registado = lembreteRegistado(ctx);
   if (!doc.marcacoes.length) return painelSemMarcacoes(ctx);
   if (!fila.length && arrumado) return painelEmDia(ctx, agora, registado);
-  const barra = barraDoProgresso(progressoDosLembretes(doc.marcacoes, doc.regra, agora, fila), agora);
+  const barra = barraDoProgresso(progressoDosLembretes(doc.marcacoes, doc.regra, agora, fila), agora, negocio.palavras.pessoa);
   if (!fila.length) return painelFeito(ctx, agora, registado, barra);
 
   const [{ marcacao: m, qual }, ...resto] = fila;
   const servico = ctx.loja.servico(m.servicoId);
-  const nomeCompleto = ctx.loja.cliente(m.clienteId)?.nome ?? 'Dados apagados';
+  const cliente = ctx.loja.cliente(m.clienteId);
+  const nomeCompleto = cliente?.nome ?? 'Dados apagados';
   const segundo = qual === 'segundo';
   const cortado = nomeCortado(nomeCompleto, CELULAS_DO_NOME);
-  // O preço antes do serviço, para a hora e o preço nunca ficarem cortados num serviço comprido.
+  // O sítio logo a seguir à hora (entre vários), e o preço antes do serviço, para a hora, o sítio e
+  // o preço nunca ficarem cortados num serviço comprido. "Amanhã 10h30, Guimarães, 10,50 €, Corte habitual".
   const detalhe = [
-    quandoE(m, agora), servico ? formatarEuros(m.precoCent ?? servico.precoCent) : null, servico?.nome,
+    quandoE(m, agora), sitioDaLinha(m, doc.espaco), servico ? formatarEuros(m.precoCent ?? servico.precoCent) : null,
+    servicoComPreco(servico, m),
   ].filter(Boolean).join(', ');
+  // "3 para amanhã, em Guimarães", quando os lembretes todos são para o mesmo sítio, entre vários.
+  const sitioDaFila = sitioComum(fila.map((x) => x.marcacao), doc.espaco);
+  const resumo = `${resumoDaFila(fila, agora)}${sitioDaFila ? `, ${sitioComPreposicao('em', sitioDaFila)}` : ''}`;
 
   const volta = aVolta();
   const numero = palhetas('lembretes-numero', String(fila.length), {
@@ -238,7 +270,7 @@ function painelDosLembretes(ctx, agora, fila, arrumado) {
     h('div', { class: 'painel__conta' },
       h('h2', { class: 'painel__titulo', id: 'painel-titulo' },
         h('span', { class: 'so-leitor' }, `${fila.length} `), fila.length === 1 ? 'lembrete por mandar' : 'lembretes por mandar'),
-      h('p', { class: 'painel__resumo' }, resumoDaFila(fila, agora)))),
+      h('p', { class: 'painel__resumo' }, resumo))),
   barra?.el,
   h('div', { class: 'painel__proximo' },
     h('p', { class: 'painel__nome' }, cortado ? null : h('span', { class: 'so-leitor' }, nomeCompleto), nome),
@@ -254,16 +286,18 @@ function painelDosLembretes(ctx, agora, fila, arrumado) {
     'aria-label': `${segundo ? 'Lembrar outra vez' : 'Lembrar no WhatsApp'}, ${nomeCompleto}`,
     aoTocar: () => (segundo ? registarSegundoLembrete(ctx, m) : registarLembrete(ctx, m)),
   }),
-  h('p', { class: 'painel__ajuda' }, 'A mensagem abre já escrita, é só enviar.'),
+  // Nas explicações a mensagem pode ir para a mãe ou o pai, e diz-se para quem.
+  h('p', { class: 'painel__ajuda' }, paraQuemVai(cliente) ?? 'A mensagem abre já escrita, é só enviar.'),
   resto.length ? listaDoResto(ctx, resto, agora) : null));
 }
 
 /**
- * Sem nada por mandar, mas ainda com respostas, adiantamentos ou marcações por fechar. O quadro
+ * Sem nada por mandar, mas ainda com respostas, pré-pagamentos ou marcações por fechar. O quadro
  * roda para TUDO LEMBRADO, a barra acaba de encher e o visto verde desenha-se no fim.
  */
 function painelFeito(ctx, agora, registado, barra) {
   const doc = ctx.loja.doc;
+  const negocio = negocioDe(doc);
   const proximo = proximoDiaDeLembrar(doc.marcacoes, doc.regra, agora);
   const volta = aVolta();
   const nome = palhetas('lembretes-nome', 'Tudo lembrado', { celulas: CELULAS_DO_NOME, classe: 'palhetas--nome', aoRodar: volta.comecar });
@@ -279,19 +313,20 @@ function painelFeito(ctx, agora, registado, barra) {
   barra?.el,
   h('div', { class: 'painel__fim' },
     vistoDoQuadro(nome),
-    h('p', { class: 'painel__resumo' }, textoDoProximo(proximo, agora)))));
+    h('p', { class: 'painel__resumo' }, textoDoProximo(proximo, agora, negocio.palavras.marcacao)))));
 }
 
 /**
- * O dia arrumado. Nada por mandar, ninguém à espera de resposta, nenhum adiantamento por receber,
+ * O dia arrumado. Nada por mandar, ninguém à espera de resposta, nenhum pré-pagamento por receber,
  * nada por fechar e as marcações de hoje acabadas, com resultado. O quadro roda para TUDO EM DIA e
  * mostra o que a dona fez hoje, só com números reais (quantas lembrou, quantas confirmaram, quanto
  * recebeu). O visto desenha-se uma vez por dia, na volta, sempre igual, e depois já lá está.
  */
 function painelEmDia(ctx, agora, registado) {
   const doc = ctx.loja.doc;
+  const negocio = negocioDe(doc);
   const proximo = proximoDiaDeLembrar(doc.marcacoes, doc.regra, agora);
-  const numeros = numerosDoDia(resumoDoDia(doc.marcacoes, agora));
+  const numeros = numerosDoDia(resumoDoDia(doc.marcacoes, agora), negocio.palavras.pessoa);
   const volta = aVolta();
   const nome = palhetas('lembretes-nome', 'Tudo em dia', { celulas: CELULAS_DO_NOME, classe: 'palhetas--nome', aoRodar: volta.comecar });
   const dia = diaDeHoje(agora);
@@ -311,7 +346,7 @@ function painelEmDia(ctx, agora, registado) {
     : null,
   h('div', { class: 'painel__fim' },
     vistoDoQuadro(nome, vistoHoje),
-    h('p', { class: 'painel__resumo' }, textoDoProximo(proximo, agora)))));
+    h('p', { class: 'painel__resumo' }, textoDoProximo(proximo, agora, negocio.palavras.marcacao)))));
 }
 
 /**
@@ -324,20 +359,26 @@ function vistoDoQuadro(nome, jaVisto = false) {
   return visto;
 }
 
-/** Antes da primeira marcação. O quadro diz SEM MARCAÇÕES e o botão verde é Nova marcação. */
+/**
+ * Antes da primeira marcação. O quadro diz SEM MARCAÇÕES (SEM AULAS, SEM SESSÕES) e o botão verde é
+ * Nova marcação (Nova aula).
+ */
 function painelSemMarcacoes(ctx) {
+  const negocio = negocioDe(ctx.loja.doc);
+  const p = negocio.palavras.marcacao;
   const volta = aVolta();
-  const nome = palhetas('lembretes-nome', 'Sem marcações', { celulas: CELULAS_DO_NOME, classe: 'palhetas--nome', aoRodar: volta.comecar });
+  // As palhetas do nome têm 14 casas. "Sem consultas" cabe, e a palavra mais comprida é marcações.
+  const nome = palhetas('lembretes-nome', `Sem ${p.plural}`, { celulas: CELULAS_DO_NOME, classe: 'palhetas--nome', aoRodar: volta.comecar });
   return volta.painel(h('section', {
     class: classesDoPainel('painel painel--feito', null, nome),
     'aria-labelledby': 'painel-titulo',
     style: tempoDaVolta(null, nome),
     dataset: { anunciar: fraseDoQuadro({ semMarcacoes: true }) },
   },
-  h('h2', { class: 'so-leitor', id: 'painel-titulo' }, 'Ainda não há marcações'),
+  h('h2', { class: 'so-leitor', id: 'painel-titulo' }, `Ainda não há ${p.plural}`),
   nome,
-  h('p', { class: 'painel__resumo' }, 'Passe as marcações dos próximos dias e a app diz quem lembrar e quando.'),
-  botao('Nova marcação', { classe: 'botao--primario painel__nova', iconeNome: 'mais', onclick: () => ctx.abrirNova({}) })));
+  h('p', { class: 'painel__resumo' }, `Passe ${p.genero === 'f' ? 'as' : 'os'} ${p.plural} dos próximos dias e a app diz quem lembrar e quando.`),
+  botao(negocio.textos.nova, { classe: 'botao--primario painel__nova', iconeNome: 'mais', onclick: () => ctx.abrirNova({}) })));
 }
 
 /**
@@ -377,8 +418,8 @@ function seVisto(ms, fn) {
  * A linha "2 de 6 pessoas lembradas" e a barra fina por baixo. Sem lembretes hoje, nada.
  * --de é a parte que a dona já viu e --para a de agora (quadro.css enche com scaleX).
  */
-function barraDoProgresso(progresso, agora) {
-  const texto = textoDoProgresso(progresso);
+function barraDoProgresso(progresso, agora, pessoa = PESSOA) {
+  const texto = textoDoProgresso(progresso, pessoa);
   if (!texto) return null;
   const dia = diaDeHoje(agora);
   const para = progresso.feitos / progresso.total;
@@ -429,6 +470,7 @@ function tempoDaVolta(numero, nome) {
 
 /** Quem vem depois, escondido até se abrir. Fica aberto entre desenhos, se a dona o abriu. */
 function listaDoResto(ctx, resto, agora) {
+  const doc = ctx.loja.doc;
   const detalhes = h('details', {
     class: 'painel__resto',
     open: Boolean(ctx.restoAberto),
@@ -441,14 +483,14 @@ function listaDoResto(ctx, resto, agora) {
       setTimeout(() => detalhes.classList.remove('a-abrir'), ABRIR_RESTO_MS);
     },
   },
-  h('summary', {}, h('span', {}, `Depois ${resto.length === 1 ? 'vem' : 'vêm'} ${plural(resto.length, 'pessoa', 'pessoas')}`), icone('abrir')),
+  h('summary', {}, h('span', {}, textoDoResto(resto.length, negocioDe(doc).palavras.pessoa)), icone('abrir')),
   h('ul', { class: 'tarefas tarefas--painel', role: 'list' }, resto.map(({ marcacao: x, qual: q }) => {
     const nomeX = ctx.loja.cliente(x.clienteId)?.nome ?? 'Dados apagados';
     const outra = q === 'segundo';
     return h('li', { class: 'tarefa', dataset: { id: x.id }, style: `view-transition-name: ${nomeDeTransicao('resto', x.id)}` },
       h('a', { class: 'tarefa__abrir', href: `#ficha/${encodeURIComponent(x.id)}` },
         h('span', { class: 'tarefa__titulo' }, nomeX),
-        h('span', { class: 'tarefa__detalhe' }, `${quandoE(x, agora)}${outra ? ', outra vez' : ''}`)),
+        h('span', { class: 'tarefa__detalhe' }, [quandoE(x, agora), sitioDaLinha(x, doc.espaco), outra ? 'outra vez' : null].filter(Boolean).join(', '))),
       botaoWhatsApp('', linkPara(ctx, outra ? 'lembrete_segundo' : 'lembrete', x), {
         classe: 'botao--icone-so botao--secundario',
         'aria-label': `${outra ? 'Lembrar outra vez' : 'Lembrar no WhatsApp'}, ${nomeX}`,
@@ -483,8 +525,8 @@ export function fraseDoQuadro({ registado = null, proximo = null, semMarcacoes =
 }
 
 /** "Amanhã há mais lembretes para mandar." ou "Na sexta há mais lembretes para mandar." */
-export function textoDoProximo(proximo, agora) {
-  if (!proximo) return 'Quando passar mais marcações, a app diz quando lembrar cada uma.';
+export function textoDoProximo(proximo, agora, palavra = MARCACAO) {
+  if (!proximo) return `Quando passar mais ${palavra.plural}, a app diz quando lembrar ${palavra.genero === 'f' ? 'cada uma' : 'cada um'}.`;
   return `${maiuscula(comPreposicao(formatarDiaPerto(proximo, agora)))} há mais lembretes para mandar.`;
 }
 
@@ -513,15 +555,17 @@ export function progressoDosLembretes(marcacoes, regra, agora = new Date(), fila
   return { feitos, total: porMandar + feitos };
 }
 
-/** "2 de 6 pessoas lembradas", ou null sem lembretes hoje (a linha não aparece). */
-export function textoDoProgresso({ feitos, total }) {
-  if (!total) return null;
-  return `${feitos} de ${total} ${total === 1 ? 'pessoa lembrada' : 'pessoas lembradas'}`;
+/**
+ * "2 de 6 pessoas lembradas", ou null sem lembretes hoje (a linha não aparece). Com a palavra do
+ * negócio, "2 de 6 pacientes lembrados".
+ */
+export function textoDoProgresso({ feitos, total }, pessoa = PESSOA) {
+  return textoDosLembrados({ feitos, total }, pessoa);
 }
 
 /**
  * O dia está arrumado quando não há lembretes por mandar, nada nos outros grupos do Hoje
- * (À espera de resposta, Adiantamentos, Veio ou faltou?) e nenhuma marcação de hoje por acabar.
+ * (À espera de resposta, Pré-pagamentos, Veio ou faltou?) e nenhuma marcação de hoje por acabar.
  * Às 11h00 com tudo feito e marcações à tarde o quadro fica em TUDO LEMBRADO, e o fecho chega com
  * o toque no último Veio, e não com o relógio.
  */
@@ -541,7 +585,7 @@ export function porAcabarHoje(marcacoes, agora = new Date()) {
 
 /**
  * O que a dona fez hoje, só com o que está registado. Quantas pessoas lembrou, quantas
- * confirmaram hoje e quanto recebeu hoje em adiantamentos (e de quantas pessoas). Sem estimativas.
+ * confirmaram hoje e quanto recebeu hoje em pré-pagamentos (e de quantas pessoas). Sem estimativas.
  * @returns {{lembradas:number, confirmaram:number, recebidos:number, recebidoCent:number}}
  */
 export function resumoDoDia(marcacoes, agora = new Date()) {
@@ -561,19 +605,22 @@ export function resumoDoDia(marcacoes, agora = new Date()) {
 
 /**
  * Os números do fecho do dia, pela ordem do trabalho, só os que não são zero, para nada soar a
- * falha. [{ numero: '6', rotulo: 'pessoas lembradas' }, { numero: '20 €', rotulo: 'de adiantamentos' }]
+ * falha. [{ numero: '6', rotulo: 'pessoas lembradas' }, { numero: '20 €', rotulo: 'de pré-pagamentos' }]
  */
-export function numerosDoDia({ lembradas = 0, confirmaram = 0, recebidos = 0, recebidoCent = 0 }) {
+export function numerosDoDia({ lembradas = 0, confirmaram = 0, recebidos = 0, recebidoCent = 0 }, pessoa = PESSOA) {
   const numeros = [];
-  if (lembradas) numeros.push({ numero: String(lembradas), rotulo: lembradas === 1 ? 'pessoa lembrada' : 'pessoas lembradas' });
+  if (lembradas) {
+    numeros.push({ numero: String(lembradas), rotulo: `${lembradas === 1 ? pessoa.singular : pessoa.plural} ${concordar('lembrado', pessoa, lembradas !== 1)}` });
+  }
   if (confirmaram) numeros.push({ numero: String(confirmaram), rotulo: confirmaram === 1 ? 'confirmou' : 'confirmaram' });
-  if (recebidoCent > 0) numeros.push({ numero: formatarEuros(recebidoCent), rotulo: recebidos === 1 ? 'de adiantamento' : 'de adiantamentos' });
+  if (recebidoCent > 0) numeros.push({ numero: formatarEuros(recebidoCent), rotulo: recebidos === 1 ? 'de pré-pagamento' : 'de pré-pagamentos' });
   return numeros;
 }
 
 /** Nível 1, só a regra e as faltas. A dona regista a falta quando acontece. */
 function nivelUm(ctx, agora) {
   const doc = ctx.loja.doc;
+  const negocio = negocioDe(doc);
   const abertas = porFechar(doc.marcacoes, agora);
   const lista = deHoje(doc.marcacoes, agora);
   const registar = (classe) => botao('Registar falta', { classe, iconeNome: 'falta', onclick: () => ctx.abrirRegistarFalta() });
@@ -587,10 +634,10 @@ function nivelUm(ctx, agora) {
   }
   return [
     h('div', { class: 'botoes' }, registar('botao--primario')),
-    grupo('agenda', 'Agenda de hoje', null,
+    grupo('agenda', tituloDaAgenda(negocio), null,
       lista.length
         ? h('ol', { class: 'agenda', role: 'list' }, lista.map((m) => linhaDaAgenda(ctx, m, agora)))
-        : h('p', { class: 'texto-secundario grupo__vazio' }, 'Hoje não há mais marcações.')),
+        : h('p', { class: 'texto-secundario grupo__vazio' }, `Hoje não há mais ${negocio.palavras.marcacao.plural}.`)),
   ];
 }
 
@@ -631,6 +678,12 @@ function linhaComAcao(ctx, m, { grupo: g, titulo = null, detalhe, acao }) {
       h('span', { class: 'tarefa__titulo' }, titulo ?? nomeDe(ctx, m, true)),
       h('span', { class: 'tarefa__detalhe' }, detalhe)),
     acao);
+}
+
+/** Junta o sítio ao fim de um detalhe, só entre vários sítios ou em casa. "Amanhã 9h30, Guimarães". */
+function comSitio(texto, m, espaco) {
+  const sitio = sitioDaLinha(m, espaco);
+  return sitio ? `${texto}, ${sitio}` : texto;
 }
 
 /** "Amanhã 13h30", "Sexta 10h00", "Ontem 17h30". */

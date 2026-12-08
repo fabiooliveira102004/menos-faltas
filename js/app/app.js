@@ -4,7 +4,8 @@
 // navegação por hash com as trocas de ecrã (a ficha a crescer da linha tocada e a página a
 // voltar onde estava), do redesenho depois de cada toque (a linha que sai e as de baixo a
 // subir, o foco devolvido ao sítio certo), do Desfazer de 5 segundos, da abertura com o
-// símbolo, do armazenamento persistente e do service worker.
+// símbolo, do armazenamento persistente e do service worker. O título da ficha e o menu seguem
+// o negócio da dona (Aula, Sessão, e Pré-pagamentos só quando a regra os pede ou há algum por receber).
 
 import {
   ler, gravar, documentoVazio, gerarDemo, ErroDados, CHAVE, CHAVE_DEMO, hoje, linkWhatsApp, lembretesPorMandar,
@@ -33,6 +34,7 @@ import { ecraRegra } from './ecras/regra.js';
 import { ecraDefinicoes, botaoImportar } from './ecras/definicoes.js';
 import { criarConfiguracao, lerDemoPersonalizada } from './ecras/configuracao.js';
 import { FABIO_WHATSAPP } from './config.js';
+import { negocioDe, mostrarPrePagamentos, maiuscula } from './negocio.js';
 
 // A app só aceita ser mostrada dentro de uma página do próprio site (o telemóvel da montra).
 // Metida num iframe de outro site, não arranca, para ninguém a pôr por baixo de outra página.
@@ -48,9 +50,10 @@ function emolduradaPorOutroSite() {
 const ECRAS = {
   hoje: { titulo: 'Hoje', desenhar: ecraHoje },
   agenda: { titulo: 'Agenda', desenhar: ecraAgenda },
-  sinais: { titulo: 'Adiantamentos', desenhar: ecraSinais },
+  sinais: { titulo: 'Pré-pagamentos', desenhar: ecraSinais },
   numeros: { titulo: 'Números', desenhar: ecraNumeros },
-  ficha: { titulo: 'Marcação', desenhar: ecraFicha },
+  // "Aula", "Sessão", "Consulta", a palavra do negócio.
+  ficha: { titulo: (doc) => maiuscula(negocioDe(doc).palavras.marcacao.singular), desenhar: ecraFicha },
   regra: { titulo: 'Regra e mensagens', desenhar: ecraRegra },
   definicoes: { titulo: 'Definições', desenhar: ecraDefinicoes },
 };
@@ -279,7 +282,8 @@ function desenharMenu() {
   }, icone(iconeNome), texto);
   const fechar = () => { try { menu.hidePopover?.(); } catch { /* já fechado */ } menu.classList.remove('menu--aberto'); };
   menu.append(
-    item('Adiantamentos', 'sinais', { href: '#sinais', onclick: fechar }),
+    // Só aparece quando a regra pede pré-pagamento ou há algum por receber (atualizarCasca).
+    item('Pré-pagamentos', 'sinais', { href: '#sinais', onclick: fechar, dataset: { menu: 'pre-pagamentos' } }),
     item('Regra e mensagens', 'regra', { href: '#regra', onclick: fechar }),
     item('Definições', 'definicoes', { href: '#definicoes', onclick: fechar }),
     item('Registar falta', 'falta', { onclick: () => { fechar(); ctx.abrirRegistarFalta(); } }),
@@ -319,11 +323,13 @@ function prepararPopover() {
 function atualizarCasca() {
   const doc = ctx.loja.doc;
   barra.hidden = aConfigurar;
+  const itemPrePagamentos = menu?.querySelector('[data-menu="pre-pagamentos"]');
+  if (itemPrePagamentos) itemPrePagamentos.hidden = !mostrarPrePagamentos(doc);
   for (const a of barra.querySelectorAll('.separador')) {
     if (a.dataset.separador === rotaAtual?.nome) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   }
-  // No separador Hoje, quantos lembretes há por mandar e quantos adiantamentos passaram do prazo.
+  // No separador Hoje, quantos lembretes há por mandar e quantos pré-pagamentos passaram do prazo.
   // O número é só para os olhos. O leitor de ecrã ouve "Hoje, 5 coisas por fazer".
   const separadorHoje = barra.querySelector('[data-separador="hoje"]');
   separadorHoje.querySelectorAll('.separador__conta, .so-leitor').forEach((el) => el.remove());
@@ -416,7 +422,7 @@ function desenharRota(rota, { entrada = true, antes = null, escada = false } = {
   limpar(principal);
   principal.dataset.rota = rota.nome;
   principal.append(...[ecra.desenhar(ctx, rota.param)].flat());
-  document.title = `${ecra.titulo}, Menos Faltas`;
+  document.title = `${typeof ecra.titulo === 'function' ? ecra.titulo(ctx.loja.doc) : ecra.titulo}, Menos Faltas`;
   atualizarCasca();
   principal.classList.toggle('sem-entrada', !entrada);
   if (!entrada || !escada) principal.querySelectorAll('.lista-escada').forEach((el) => el.classList.remove('lista-escada'));

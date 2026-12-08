@@ -1,16 +1,19 @@
 // Autor: Fábio Daniel Araújo Oliveira
-// Ecrã Adiantamentos (a rota continua #sinais). As marcações à espera do adiantamento, em linhas
+// Ecrã Pré-pagamentos (a rota continua #sinais). As marcações à espera do pré-pagamento, em linhas
 // como as da Agenda (hora e dia à esquerda, quem e serviço, o estado em palavra à direita), com o
 // valor, a descrição do MB WAY e o prazo por baixo. Os atrasados ficam no topo, com Libertar a
-// hora. Recebi e Lembrar (o adiantamento) em cada linha, e os que chegaram nesta visita ficam à
-// vista com a mensagem de adiantamento recebido.
+// hora. Recebi e Lembrar (o pré-pagamento) em cada linha, e os que chegaram nesta visita ficam à
+// vista com a mensagem de pré-pagamento recebido. O serviço leva o nome do preço e, com mais do
+// que um sítio, onde é. O menu só traz este ecrã quando a regra pede pré-pagamento ou há algum por
+// receber (mostrarPrePagamentos em negocio.js).
 
-import { formatarEuros, formatarPrazo, formatarHora, formatarDiaPerto, primeiroNome } from '../../nucleo/index.js';
+import { formatarEuros, formatarPrazo, formatarHora, formatarDiaPerto, primeiroNome, concordar } from '../../nucleo/index.js';
 import { desenharVisto } from '../../../estilos/movimento.js';
 import { h, icone, botao, botaoWhatsApp } from '../dom.js';
 import { cabecalhoCompacto, vazio } from './comum.js';
 import { linkPara, registarRecebi, fecharMarcacao } from '../acoes.js';
 import { sinaisPendentes, semPartir, estadoNaAgenda, ESTADOS_DO_ADIANTAMENTO } from '../logica.js';
+import { negocioDe, ajudaDosPrePagamentos, servicoComPreco, sitioDaLinha } from '../negocio.js';
 
 const maiuscula = (t) => t.replace(/^./, (c) => c.toUpperCase());
 
@@ -22,7 +25,7 @@ export function diaPorBaixoDaHora(valor, agora) {
 }
 
 /**
- * O estado de uma linha dos Adiantamentos. É o da Agenda quando já fala do adiantamento, para as
+ * O estado de uma linha dos Pré-pagamentos. É o da Agenda quando já fala do pré-pagamento, para as
  * duas dizerem o mesmo. Se não, Prazo passou (tinta cheia) ou Falta o MB WAY (com borda).
  */
 export function estadoNosSinais(m, regra, agora, atrasado) {
@@ -37,16 +40,17 @@ export function ecraSinais(ctx) {
   const agora = ctx.agora();
   const regra = loja.doc.regra;
   const pendentes = sinaisPendentes(loja.doc.marcacoes, regra, agora);
-  // Subecrã, aberto do Hoje (Adiantamentos, Ver todos) ou do menu.
-  const partes = [cabecalhoCompacto('Adiantamentos', ctx.voltarPara ?? '#hoje')];
+  // Subecrã, aberto do Hoje (Pré-pagamentos, Ver todos) ou do menu.
+  const partes = [cabecalhoCompacto('Pré-pagamentos', ctx.voltarPara ?? '#hoje')];
   const corpo = h('div', { class: 'pilha sinais' });
   partes.push(corpo);
 
-  // Os que chegaram nesta visita ao ecrã ficam à vista, com a mensagem de adiantamento recebido.
+  // Os que chegaram nesta visita ao ecrã ficam à vista, com a mensagem de pré-pagamento recebido.
   const recebidos = [...(ctx.recebidosAgora ?? [])]
     .map((id) => loja.marcacao(id))
     .filter((m) => m && m.sinal?.estado === 'recebido');
   if (recebidos.length) {
+    const palavra = negocioDe(loja.doc).palavras.marcacao;
     corpo.append(grupo('sinais-recebidos', 'Recebidos agora', recebidos.length, recebidos.map((m) => {
       const nome = primeiroNome(loja.cliente(m.clienteId)?.nome) || 'a pessoa';
       const visto = h('span', { class: 'sinais-linha__visto' });
@@ -54,10 +58,10 @@ export function ecraSinais(ctx) {
       else visto.append(icone('visto'));
       return linha(ctx, m, agora, {
         estado: { texto: 'Recebido', tom: 'bom' },
-        detalhe: [h('span', { class: 'sinais-linha__recebido' }, visto, ` ${formatarEuros(m.sinal.valorCent)} recebidos, marcação confirmada`)],
+        detalhe: [h('span', { class: 'sinais-linha__recebido' }, visto, ` ${formatarEuros(m.sinal.valorCent)} recebidos, ${palavra.singular} ${concordar('confirmado', palavra)}`)],
         botoes: [botaoWhatsApp('Avisar que chegou', linkPara(ctx, 'sinal_recebido', m), {
           classe: 'botao--secundario botao--pequeno',
-          'aria-label': `Enviar a ${nome} a mensagem de adiantamento recebido`,
+          'aria-label': `Enviar a ${nome} a mensagem de pré-pagamento recebido`,
         })],
       });
     })));
@@ -74,19 +78,19 @@ export function ecraSinais(ctx) {
           m.sinal.ref ? ['Descrição ', h('span', { class: 'sem-partir' }, semPartir(m.sinal.ref))] : null,
         ],
         botoes: [
-          botaoWhatsApp('Lembrar', linkPara(ctx, 'lembrete_sinal', m), { classe: 'botao--secundario botao--pequeno', 'aria-label': `Lembrar o adiantamento a ${nome}` }),
+          botaoWhatsApp('Lembrar', linkPara(ctx, 'lembrete_sinal', m), { classe: 'botao--secundario botao--pequeno', 'aria-label': `Lembrar o pré-pagamento a ${nome}` }),
           botao('Recebi', {
-            classe: 'botao--secundario botao--pequeno', 'aria-label': `Recebi o adiantamento de ${nome}`,
+            classe: 'botao--secundario botao--pequeno', 'aria-label': `Recebi o pré-pagamento de ${nome}`,
             onclick: () => {
               ctx.recebidosAgora = new Set([...(ctx.recebidosAgora ?? []), m.id]);
               registarRecebi(ctx, m);
             },
           }),
         ],
-        // Libertar a hora só quando o prazo do adiantamento já passou.
+        // Libertar a hora só quando o prazo do pré-pagamento já passou.
         extra: atrasado ? botao('Libertar a hora', {
           classe: 'botao--fantasma botao--pequeno sinais-linha__libertar', iconeNome: 'libertar',
-          'aria-label': `Libertar a hora de ${nome}, o adiantamento não chegou`, onclick: () => fecharMarcacao(ctx, m, 'libertada'),
+          'aria-label': `Libertar a hora de ${nome}, o pré-pagamento não chegou`, onclick: () => fecharMarcacao(ctx, m, 'libertada'),
         }) : null,
       });
     };
@@ -97,11 +101,9 @@ export function ecraSinais(ctx) {
   } else if (!recebidos.length) {
     corpo.append(vazio({
       iconeNome: 'sinais',
-      frase: 'Não há adiantamentos à espera',
-      ajuda: regra.pedirA === 'ninguem'
-        ? 'A sua regra não pede adiantamento. Pode mudar isso nas Definições.'
-        : 'Quando marcar alguém pela primeira vez, ou alguém que já faltou, o pedido de adiantamento fica aqui até o MB WAY chegar.',
-      acoes: [botao('Nova marcação', { classe: 'botao--primario', iconeNome: 'mais', onclick: () => ctx.abrirNova() })],
+      frase: 'Não há pré-pagamentos à espera',
+      ajuda: ajudaDosPrePagamentos(regra, negocioDe(loja.doc)),
+      acoes: [botao(negocioDe(loja.doc).textos.nova, { classe: 'botao--primario', iconeNome: 'mais', onclick: () => ctx.abrirNova() })],
     }));
   }
   return partes;
@@ -117,12 +119,12 @@ function grupo(id, titulo, conta, linhas) {
     h('div', { class: 'grupo__topo' },
       h('h2', { class: 'grupo__titulo', id }, titulo,
         h('span', { class: 'seccao-titulo__conta', 'aria-hidden': 'true' }, String(conta)),
-        h('span', { class: 'so-leitor' }, `, ${conta} ${conta === 1 ? 'adiantamento' : 'adiantamentos'}`))),
+        h('span', { class: 'so-leitor' }, `, ${conta} ${conta === 1 ? 'pré-pagamento' : 'pré-pagamentos'}`))),
     h('ul', { class: 'sinais-lista lista-escada', role: 'list' }, linhas));
 }
 
 /**
- * Uma linha dos Adiantamentos. A hora e o dia à esquerda, o nome (que abre a ficha) e o estado na
+ * Uma linha dos Pré-pagamentos. A hora e o dia à esquerda, o nome (que abre a ficha) e o estado na
  * primeira linha, o serviço e o detalhe por baixo, e os botões no fim.
  */
 function linha(ctx, m, agora, { estado, detalhe = [], botoes = [], extra = null }) {
@@ -138,7 +140,8 @@ function linha(ctx, m, agora, { estado, detalhe = [], botoes = [], extra = null 
       h('a', { class: 'sinais-linha__nome', href: `#ficha/${encodeURIComponent(m.id)}` }, cliente?.nome ?? 'Dados apagados'),
       h('span', { class: `estado estado--${estado.tom}${destacado ? ' a-mudar' : ''}` }, estado.texto)),
     h('div', { class: 'sinais-linha__detalhe' },
-      h('p', { class: 'sinais-linha__servico' }, [servico?.nome ?? 'Serviço', formatarEuros(m.precoCent)].join(', ')),
+      h('p', { class: 'sinais-linha__servico' },
+        [servico ? servicoComPreco(servico, m) : 'Serviço', formatarEuros(m.precoCent), sitioDaLinha(m, ctx.loja.doc.espaco)].filter(Boolean).join(', ')),
       detalhe.filter(Boolean).map((d) => h('p', { class: 'sinais-linha__sinal' }, d))),
     botoes.length ? h('div', { class: 'sinais-linha__botoes' }, botoes) : null,
     extra);

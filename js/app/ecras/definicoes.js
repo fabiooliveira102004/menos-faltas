@@ -1,18 +1,23 @@
 // Autor: Fábio Daniel Araújo Oliveira
-// Ecrã Definições e cópia de segurança. Os dados do espaço, a regra, o nível de uso,
-// os serviços, o número do Fábio para o resumo e a data da última cópia, com o aviso
-// de que os dados só existem neste telemóvel. Exportar e importar a cópia, apagar os dados
-// de uma pessoa e as marcações dela, e apagar tudo com confirmação escrita. Quando se mexe
-// num campo, Gravar alterações fica preso em baixo até se gravar.
+// Ecrã Definições e cópia de segurança. O que faz (as áreas do negócio, várias de uma vez, que
+// trocam as palavras e propõem a regra delas sem apagar nada), o nome do espaço com o exemplo da
+// mensagem, onde atende, a regra, o nível de uso, os serviços, o número do Fábio para o resumo e a data da
+// última cópia, com o aviso de que os dados só existem neste telemóvel. Exportar e importar a
+// cópia, apagar os dados de uma pessoa e as marcações dela, e apagar tudo com confirmação
+// escrita. Quando se mexe num campo, Gravar alterações fica preso em baixo até se gravar.
 
 import {
   exportar, nomeDaCopia, registarCopia, importar, ErroDados, apagarCliente, criarServico,
-  formatarDiaComAno, formatarHora, normalizarTelefone, formatarTelefone,
+  formatarDiaComAno, formatarHora, normalizarTelefone, formatarTelefone, sitioEmUso,
 } from '../../nucleo/index.js';
 import { h, icone, botao, campo, limpar } from '../dom.js';
 import { cabecalhoCompacto, seccao } from './comum.js';
 import { criarFolha, confirmar } from '../folhas.js';
-import { formEspaco, formRegra, listaServicos } from './formularios.js';
+import {
+  formEspaco, formSitios, formRegra, listaServicos, servicoEditado, escolherAreas,
+} from './formularios.js';
+import { negocioDe, regraProposta, regraNumaFrase, maiuscula } from '../negocio.js';
+import { quantos, concordar } from '../../nucleo/index.js';
 import {
   resumoDoDocumento, plural, procurarClientes, confirmacaoEscritaValida, PALAVRA_APAGAR, servicoEmUso,
   telefoneParaMostrar, diasDesdeCopia,
@@ -199,9 +204,60 @@ export function ecraDefinicoes(ctx) {
       botao('Exportar cópia', { classe: 'botao--secundario', iconeNome: 'exportar', onclick: () => exportarCopia(ctx) }),
       botaoImportar(ctx))));
 
-  // Espaço, regra e nível.
-  const fEspaco = formEspaco(doc.espaco, { mbway: false, demo: ctx.demo });
-  const fRegra = formRegra(doc.regra, doc.espaco, { inicio: true, marcacoesAntes: true, demo: ctx.demo });
+  // O que faz. Mudar troca as palavras ao gravar e propõe a regra da primeira área, sem a impor.
+  const areasGuardadas = Array.isArray(doc.espaco.areas) ? doc.espaco.areas : [];
+  const fAreas = escolherAreas({
+    areas: areasGuardadas, rotulo: 'O que faz?', esconderRotulo: true,
+    depois: 'Ao gravar, as palavras mudam. Os serviços, as pessoas e as marcações ficam como estão.',
+    aoMudar: (areas) => mudarAreas(areas),
+  });
+  // O que a escolha propõe só aparece depois de a dona mexer, para não parecer que a regra dela mudou.
+  const decisao = fAreas.el.querySelector('.decisao');
+  if (decisao) decisao.hidden = true;
+  const fraseDaProposta = h('p', { class: 'decisao__porque' });
+  const usarProposta = botao('Usar a regra proposta', { classe: 'botao--secundario botao--pequeno', onclick: () => usarRegraProposta() });
+  const acaoDaProposta = h('div', { class: 'decisao__acao', hidden: true }, fraseDaProposta, usarProposta);
+  decisao?.append(acaoDaProposta);
+
+  // Espaço, sítios, regra e nível. O exemplo da mensagem usa o primeiro serviço e os textos da dona.
+  const fEspaco = formEspaco(doc.espaco, {
+    regra: doc.regra, servico: doc.servicos.find((s) => s.ativo) ?? null, textos: doc.textos, agora,
+  });
+  const fSitios = formSitios(doc.espaco, {
+    esconderRotulo: true,
+    // Um sítio com marcações desliga-se em vez de se apagar, para elas continuarem a ter sítio.
+    emUso: (id) => sitioEmUso(loja.doc, id),
+    obterEspaco: () => fEspaco.atual(),
+    aoMudar: ({ sitios }) => fEspaco.mudar({ sitios }),
+  });
+  const opcoesDaRegra = { inicio: true, marcacoesAntes: true, demo: ctx.demo };
+  let fRegra = formRegra(doc.regra, doc.espaco, opcoesDaRegra);
+  let areasEscolhidas = [...areasGuardadas];
+  let propostaAtual = null;
+
+  // As palavras do nome, a ida a casa das pessoas e a regra proposta seguem as áreas escolhidas.
+  function mudarAreas(areas) {
+    areasEscolhidas = areas;
+    fEspaco.mudar({ areas });
+    fSitios.mudar({ areas });
+    const r = regraProposta(doc.regra, areas);
+    const mudou = areas.join() !== areasGuardadas.join();
+    propostaAtual = r && r.diferente && mudou ? r : null;
+    acaoDaProposta.hidden = !propostaAtual;
+    fraseDaProposta.textContent = propostaAtual ? `Regra proposta. ${regraNumaFrase(propostaAtual.regra)}` : '';
+  }
+
+  // Troca a regra de baixo pela proposta. Só fica com Gravar alterações.
+  function usarRegraProposta() {
+    if (!propostaAtual) return;
+    const novo = formRegra(propostaAtual.regra, { ...doc.espaco, areas: areasEscolhidas }, opcoesDaRegra);
+    fRegra.el.replaceWith(novo.el);
+    fRegra = novo;
+    acaoDaProposta.hidden = true;
+    formulario.classList.add('definicoes__formulario--mudado');
+    ctx.anunciar?.('A regra proposta ficou na secção A regra. Grave para ficar.');
+    novo.el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
   const fFabio = campo({
     rotulo: 'WhatsApp do Fábio, para o resumo', tipo: 'tel', opcional: true,
     valor: doc.espaco.whatsappDoFabio ? formatarTelefone(doc.espaco.whatsappDoFabio) : '',
@@ -210,7 +266,12 @@ export function ecraDefinicoes(ctx) {
   });
   const gravar = botao('Gravar alterações', { classe: 'botao--primario botao--largo definicoes__gravar' });
   gravar.addEventListener('click', () => {
+    const areas = fAreas.ler();
+    // Quem já tinha áreas não fica sem nenhuma por engano. Os dados antigos, sem áreas, podem ficar.
+    const semAreas = !areas.length && areasGuardadas.length > 0;
+    fAreas.mostrarErro(semAreas ? 'Escolha pelo menos uma.' : null);
     const e = fEspaco.ler();
+    const s = fSitios.ler();
     const r = fRegra.ler();
     let fabio = '';
     const tf = fFabio.entrada.value.trim();
@@ -218,20 +279,25 @@ export function ecraDefinicoes(ctx) {
       fabio = normalizarTelefone(tf) ?? '';
       fFabio.mostrarErro(fabio ? null : 'Este número não parece um telemóvel português.');
     } else fFabio.mostrarErro(null);
-    if (!e.ok || !r.ok || (tf && !fabio)) {
+    if (semAreas || !e.ok || !s.ok || !r.ok || (tf && !fabio)) {
       ctx.toast('Há campos por corrigir');
       return;
     }
     ctx.formularioGravado?.();
     ctx.mudar((d) => {
-      d.espaco = { ...d.espaco, ...e.valores, mbway: r.mbway, whatsappDoFabio: fabio };
+      // A cidade e o WhatsApp do espaço já não se pedem, e ficam guardados como estavam.
+      d.espaco = {
+        ...d.espaco, ...e.valores, areas, sitios: s.sitios, domicilio: s.domicilio, mbway: r.mbway, whatsappDoFabio: fabio,
+      };
       d.regra = r.regra;
     }, { texto: 'Definições gravadas' });
   });
   // Os três blocos gravam-se juntos. Depois de mexer num campo, o botão fica preso em baixo
   // enquanto se percorre o formulário, para nunca ser preciso descer até ao fim para gravar.
   const formulario = h('div', { class: 'pilha definicoes__formulario' },
+    seccao('O que faz?'), fAreas.el,
     seccao('O espaço'), fEspaco.el,
+    seccao('Onde atende'), fSitios.el,
     seccao('A regra'), fRegra.el,
     seccao('Resumo do dia 30'), fFabio.el,
     gravar);
@@ -247,14 +313,15 @@ export function ecraDefinicoes(ctx) {
     obter: () => loja.doc.servicos,
     criar: (v) => ctx.mudar((d) => { d.servicos.push(criarServico(v)); }, { texto: 'Serviço acrescentado' }),
     editar: (id, v) => ctx.mudar((d) => {
-      const s = d.servicos.find((x) => x.id === id);
-      if (s) Object.assign(s, v);
+      // A lista de preços com nome inteira, a área, e deixa de ser sugestão.
+      d.servicos = d.servicos.map((x) => (x.id === id ? servicoEditado(x, v) : x));
     }, { texto: 'Serviço gravado' }),
     apagar: (id) => ctx.mudar((d) => {
       // Um serviço já usado só se desliga, para as marcações antigas continuarem a ter nome.
       if (servicoEmUso(d, id)) d.servicos = d.servicos.map((s) => (s.id === id ? { ...s, ativo: false } : s));
       else d.servicos = d.servicos.filter((s) => s.id !== id);
     }, { texto: 'Serviço apagado' }),
+    areas: () => loja.doc.espaco.areas ?? [],
   }).el);
 
   // Vibrar ao confirmar. Fica só neste telemóvel, fora dos dados e da cópia.
@@ -265,9 +332,11 @@ export function ecraDefinicoes(ctx) {
     h('span', { class: 'interruptor__texto' }, 'Vibrar ao confirmar', h('small', {}, 'Só em telemóveis Android.')),
     vibracao));
 
-  // Quem está registado e apagar.
+  // Quem está registado e apagar. "Pacientes registados", "Alunos registados".
   const pessoas = doc.clientes.length;
-  corpo.append(seccao('Pessoas registadas', pessoas, plural(pessoas, 'pessoa registada', 'pessoas registadas')));
+  const pessoa = negocioDe(doc).palavras.pessoa;
+  corpo.append(seccao(`${maiuscula(pessoa.plural)} ${concordar('registado', pessoa, true)}`, pessoas,
+    `${quantos(pessoas, pessoa)} ${concordar('registado', pessoa, pessoas !== 1)}`));
   corpo.append(h('p', { class: 'texto-secundario' }, pessoas
     ? 'Se alguém pedir, apague os dados dessa pessoa.'
     : 'Ainda não há ninguém registado. Cada pessoa fica registada na primeira marcação.'));

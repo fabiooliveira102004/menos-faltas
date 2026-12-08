@@ -4,6 +4,8 @@
 // devolvido ao sítio certo depois de o ecrã se redesenhar.
 // Todo o texto entra como texto, nunca como HTML, porque os nomes vêm da dona.
 
+import { semPartirPrePagamento } from './logica.js';
+
 const SVG = 'http://www.w3.org/2000/svg';
 const ICONES = '../icones/icones.svg';
 
@@ -27,9 +29,12 @@ export function h(tag, atributos = {}, ...filhos) {
   return el;
 }
 
-/** Junta o número à unidade com um espaço que não parte ("10 €" nunca fica com o € sozinho na linha). */
+/**
+ * Junta o número à unidade com um espaço que não parte ("10 €" nunca fica com o € sozinho na linha)
+ * e não deixa pré-pagamento partir no hífen. Só para o ecrã, nunca no texto que vai para o WhatsApp.
+ */
 export function semQuebra(texto) {
-  return String(texto).replace(/(\d) (€|%|h\b)/g, '$1\u00a0$2');
+  return semPartirPrePagamento(String(texto).replace(/(\d) (€|%|h\b)/g, '$1\u00a0$2'));
 }
 
 function juntar(el, filhos) {

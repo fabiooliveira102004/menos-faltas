@@ -313,7 +313,7 @@ export function diasDaSemana(dia) {
 }
 
 /**
- * Prazo do adiantamento para a mensagem, "hoje às 21h00", "amanhã às 13h00"
+ * Prazo do pré-pagamento para a mensagem, "hoje às 21h00", "amanhã às 13h00"
  * ou "terça-feira, 8 de dezembro, às 13h00".
  */
 export function formatarPrazo(prazo, agora = new Date()) {
@@ -326,7 +326,7 @@ export function formatarPrazo(prazo, agora = new Date()) {
 
 /**
  * Tempo que falta até um momento, em texto curto. "faltam 3 h", "faltam 40 min",
- * "passou há 2 h". Para a lista dos Adiantamentos.
+ * "passou há 2 h". Para a lista dos Pré-pagamentos.
  */
 export function formatarTempoAte(momento, agora = new Date()) {
   const min = Math.round((paraData(momento).getTime() - paraData(agora).getTime()) / 60000);
@@ -336,6 +336,27 @@ export function formatarTempoAte(momento, agora = new Date()) {
   else if (abs < 48 * 60) quanto = `${Math.floor(abs / 60)} h`;
   else quanto = `${Math.floor(abs / (24 * 60))} dias`;
   return min >= 0 ? `faltam ${quanto}` : `passou há ${quanto}`;
+}
+
+/**
+ * Há quanto tempo foi um dia, em palavras, para a última vez de uma pessoa e as faltas antigas.
+ * "hoje", "ontem", "há 5 dias", "há 1 semana", "há 11 dias", "há 3 semanas", "há 2 meses".
+ * As semanas certas dizem-se em semanas até às quatro, o resto em dias até às quatro semanas,
+ * depois em semanas até dois meses e daí em diante em meses.
+ * @param {Date|string|number} valor
+ * @param {Date|string|number} [agora]
+ */
+export function haQuantoTempo(valor, agora = new Date()) {
+  const d = diasEntre(diaLisboa(valor), diaLisboa(agora));
+  if (d <= 0) return 'hoje';
+  if (d === 1) return 'ontem';
+  if (d < 28 && d % 7 !== 0) return `há ${d} dias`;
+  if (d < 60) {
+    const semanas = Math.round(d / 7);
+    return `há ${semanas} ${semanas === 1 ? 'semana' : 'semanas'}`;
+  }
+  const meses = Math.round(d / 30);
+  return `há ${meses} ${meses === 1 ? 'mês' : 'meses'}`;
 }
 
 // Períodos de comparação.

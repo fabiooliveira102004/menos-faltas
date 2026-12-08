@@ -1,7 +1,7 @@
 {
   "name": "Menos Faltas",
   "short_name": "Menos Faltas",
-  "description": "A regra de faltas, os lembretes e o pedido de adiantamento por MB WAY, enviados por si pelo WhatsApp com um toque.",
+  "description": "A regra de faltas, os lembretes e o pedido de pré-pagamento por MB WAY, enviados por si pelo WhatsApp com um toque.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

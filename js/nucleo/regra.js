@@ -7,6 +7,7 @@
 
 import {
   paraData, somarHoras, formatarDiaCurto, formatarHora, isoLisboa, partesLisboa, diaLisboa, somarDias, dataDeLisboa, MESES,
+  haQuantoTempo, DIAS_DA_SEMANA, diaDaSemana,
 } from './datas.js';
 import { formatarEuros } from './contas.js';
 
@@ -26,7 +27,10 @@ export const REGRA_PADRAO = Object.freeze({
 });
 
 export const SINAL_TIPOS = ['fixo', 'percentagem'];
-export const PEDIR_A = ['novas_e_faltosas', 'todas', 'ninguem'];
+// so_faltosas pede só a quem já faltou ou desmarcou em cima da hora (cabeleireiros, consultas).
+export const PEDIR_A = ['novas_e_faltosas', 'todas', 'ninguem', 'so_faltosas'];
+/** As horas para desmarcar que a configuração propõe como escolhas rápidas. */
+export const HORAS_AVISO_ESCOLHAS = Object.freeze([2, 12, 24, 48]);
 export const NIVEIS = [1, 2, 3];
 
 /** Sinal mínimo, 5 €. */
@@ -71,14 +75,17 @@ export function valorDoSinal(regra, precoCent) {
 
 /**
  * O que se sabe de uma cliente pelas marcações e perdas guardadas.
- * As vindas e as faltas calculam-se, não se guardam.
+ * As vindas e as faltas calculam-se, não se guardam. As faltas antigas (perdas do histórico ou
+ * rápidas, com clienteId) contam como as das marcações. Quem já era cliente antes da app
+ * (cliente.jaCliente) não é nova, mesmo sem nenhuma vinda guardada.
  * @param {string} clienteId
  * @param {object[]} marcacoes
  * @param {object[]} [perdas]
- * @returns {{vindas:number, faltas:number, desmarcacoesTarde:number, nova:boolean, faltosa:boolean,
- *   ultimaFalta: {data:string, tipo:'faltou'|'desmarcou_tarde'}|null}}
+ * @param {{jaCliente?:boolean}} [opcoes]
+ * @returns {{vindas:number, faltas:number, desmarcacoesTarde:number, nova:boolean, faltosa:boolean, jaCliente:boolean,
+ *   ultimaFalta: {data:string, tipo:'faltou'|'desmarcou_tarde', origem:'marcacao'|'perda'}|null}}
  */
-export function historicoCliente(clienteId, marcacoes = [], perdas = []) {
+export function historicoCliente(clienteId, marcacoes = [], perdas = [], { jaCliente = false } = {}) {
   const suas = marcacoes.filter((m) => m.clienteId === clienteId);
   const vindas = suas.filter((m) => m.resultado === 'veio').length;
 
@@ -86,13 +93,13 @@ export function historicoCliente(clienteId, marcacoes = [], perdas = []) {
   const ocorrencias = new Map();
   for (const m of suas) {
     if (m.resultado === 'faltou' || m.resultado === 'desmarcou_tarde') {
-      ocorrencias.set(`m:${m.id}`, { data: m.inicio, tipo: m.resultado });
+      ocorrencias.set(`m:${m.id}`, { data: m.inicio, tipo: m.resultado, origem: 'marcacao' });
     }
   }
   for (const p of perdas) {
     if (p.clienteId !== clienteId) continue;
     const chave = p.marcacaoId ? `m:${p.marcacaoId}` : `p:${p.id}`;
-    if (!ocorrencias.has(chave)) ocorrencias.set(chave, { data: p.data, tipo: p.tipo });
+    if (!ocorrencias.has(chave)) ocorrencias.set(chave, { data: p.data, tipo: p.tipo, origem: 'perda' });
   }
   const lista = [...ocorrencias.values()]
     .sort((a, b) => paraData(a.data).getTime() - paraData(b.data).getTime());
@@ -101,10 +108,24 @@ export function historicoCliente(clienteId, marcacoes = [], perdas = []) {
     vindas,
     faltas: lista.filter((o) => o.tipo === 'faltou').length,
     desmarcacoesTarde: lista.filter((o) => o.tipo === 'desmarcou_tarde').length,
-    nova: vindas === 0,
+    nova: vindas === 0 && !jaCliente,
     faltosa: lista.length > 0,
+    jaCliente: Boolean(jaCliente),
     ultimaFalta: lista.length > 0 ? lista[lista.length - 1] : null,
   };
+}
+
+/**
+ * "Faltou a 3 de dezembro, há 4 dias", "Desmarcou em cima da hora a 10 de novembro, há 4 semanas",
+ * para a Nova marcação e a ficha. Vazio sem faltas.
+ * @param {ReturnType<typeof historicoCliente>} hist
+ * @param {Date|string} [agora]
+ */
+export function textoDaUltimaFalta(hist, agora = new Date()) {
+  const u = hist?.ultimaFalta;
+  if (!u) return '';
+  const oQue = u.tipo === 'faltou' ? 'Faltou' : 'Desmarcou em cima da hora';
+  return `${oQue} a ${formatarDiaCurto(u.data)}, ${haQuantoTempo(u.data, agora)}`;
 }
 
 function motivoDaFalta(ultima) {
@@ -148,10 +169,12 @@ export function sinalPorUsar(clienteId, marcacoes = []) {
  * @param {Date|string|null} [p.inicio] início da marcação nova, para o limite das 3 horas
  * @param {Date|string} [p.agora]
  * @returns {{pedir:boolean, valorCent:number, motivo:string, texto:string, transitado?:object}}
- *   motivo curto ("primeira vez") e texto para a letra grande ("Pedir adiantamento de 10 €, primeira vez"),
+ *   motivo curto ("primeira vez") e texto para a letra grande ("Pedir pré-pagamento de 10 €, primeira vez"),
  *   transitado é a marcação desmarcada de onde vem o sinal
  */
-export function decidirSinal({ cliente, regra, precoCent, marcacoes = [], perdas = [], inicio = null, agora = new Date() }) {
+export function decidirSinal({
+  cliente, regra, precoCent, marcacoes = [], perdas = [], inicio = null, agora = new Date(), destaVez = false,
+}) {
   const r = { ...REGRA_PADRAO, ...regra };
 
   const anterior = sinalPorUsar(cliente?.id, marcacoes);
@@ -160,13 +183,18 @@ export function decidirSinal({ cliente, regra, precoCent, marcacoes = [], perdas
     return {
       pedir: false,
       valorCent: 0,
-      motivo: 'adiantamento já pago',
-      texto: `Adiantamento já pago, ${formatarEuros(anterior.sinal.valorCent)} recebidos${quando}, de uma marcação desmarcada a tempo`,
+      motivo: 'pré-pagamento já pago',
+      texto: `Pré-pagamento já pago, ${formatarEuros(anterior.sinal.valorCent)} recebidos${quando}, de uma marcação desmarcada a tempo`,
       transitado: anterior,
     };
   }
 
-  const decisao = decisaoDaRegra({ cliente, r, precoCent, marcacoes, perdas });
+  let decisao = decisaoDaRegra({ cliente, r, precoCent, marcacoes, perdas });
+  // A dona pediu pré-pagamento só desta vez, por cima da regra (a regra não muda).
+  if (destaVez && !decisao.pedir) {
+    const valorCent = valorDoSinal(r, precoCent);
+    decisao = { pedir: true, valorCent, motivo: 'pedido desta vez', texto: `Pedir pré-pagamento de ${formatarEuros(valorCent)}, só desta vez`, destaVez: true };
+  }
   if (decisao.pedir && inicio) {
     const horas = (paraData(inicio).getTime() - paraData(agora).getTime()) / 3600000;
     if (horas < HORAS_MINIMAS_PARA_SINAL) {
@@ -174,7 +202,7 @@ export function decidirSinal({ cliente, regra, precoCent, marcacoes = [], perdas
         pedir: false,
         valorCent: 0,
         motivo: 'marcação muito perto',
-        texto: `Sem adiantamento, a marcação é daqui a menos de ${HORAS_MINIMAS_PARA_SINAL} horas e o adiantamento não chegava a tempo`,
+        texto: `Sem pré-pagamento, a marcação é daqui a menos de ${HORAS_MINIMAS_PARA_SINAL} horas e o pré-pagamento não chegava a tempo`,
       };
     }
   }
@@ -184,25 +212,70 @@ export function decidirSinal({ cliente, regra, precoCent, marcacoes = [], perdas
 // A regra pura, sem o sinal que transita nem o limite das horas.
 function decisaoDaRegra({ cliente, r, precoCent, marcacoes, perdas }) {
   const valorCent = valorDoSinal(r, precoCent);
-  const sim = (motivo) => ({ pedir: true, valorCent, motivo, texto: `Pedir adiantamento de ${formatarEuros(valorCent)}, ${motivo}` });
-  const nao = (motivo) => ({ pedir: false, valorCent: 0, motivo, texto: `Sem adiantamento, ${motivo}` });
+  const sim = (motivo) => ({ pedir: true, valorCent, motivo, texto: `Pedir pré-pagamento de ${formatarEuros(valorCent)}, ${motivo}` });
+  const nao = (motivo) => ({ pedir: false, valorCent: 0, motivo, texto: `Sem pré-pagamento, ${motivo}` });
 
-  if (r.pedirA === 'ninguem') return nao('a regra não pede adiantamento');
+  if (r.pedirA === 'ninguem') return nao('a regra não pede pré-pagamento');
   if (cliente?.deConfianca) return nao('de confiança');
 
   const hist = cliente?.id
-    ? historicoCliente(cliente.id, marcacoes, perdas)
-    : { nova: true, faltosa: false, ultimaFalta: null };
+    ? historicoCliente(cliente.id, marcacoes, perdas, { jaCliente: cliente.jaCliente })
+    : { nova: !cliente?.jaCliente, faltosa: false, ultimaFalta: null, vindas: 0 };
 
   if (hist.faltosa) return sim(motivoDaFalta(hist.ultimaFalta));
+  if (r.pedirA === 'so_faltosas') return nao('nunca faltou');
   if (hist.nova) return sim('primeira vez');
-  if (r.pedirA === 'todas') return sim('a regra pede adiantamento a toda a gente');
-  return nao('já veio e nunca faltou');
+  if (r.pedirA === 'todas') return sim('a regra pede a toda a gente');
+  return nao(hist.vindas > 0 ? 'já veio e nunca faltou' : 'já vinha antes e nunca faltou');
 }
 
 /**
- * A regra volta a pedir adiantamento a esta pessoa da próxima vez? Não com a regra Ninguém nem a
- * quem é de confiança. Serve para as respostas a quem desmarca não prometerem um adiantamento que não vem.
+ * A escolha "Pedir pré-pagamento desta vez" da Nova marcação, quando a regra não pede a esta pessoa.
+ * Aparece sempre que a regra diz que não (menos a quem tem um pré-pagamento por usar), e vem
+ * sugerida a quem já faltou, com o motivo ("Faltou a 3 de dezembro, há 4 dias").
+ * @param {object} p
+ * @param {object|null} p.cliente
+ * @param {object} p.regra
+ * @param {number} [p.precoCent]
+ * @param {object[]} [p.marcacoes]
+ * @param {object[]} [p.perdas]
+ * @param {Date|string} [p.agora]
+ * @returns {{mostrar:boolean, sugerir:boolean, valorCent:number, texto:string}}
+ */
+export function propostaDestaVez({ cliente, regra, precoCent = 0, marcacoes = [], perdas = [], agora = new Date() }) {
+  const r = { ...REGRA_PADRAO, ...regra };
+  const decisao = decidirSinal({ cliente, regra: r, precoCent, marcacoes, perdas, agora });
+  if (decisao.pedir || decisao.transitado) return { mostrar: false, sugerir: false, valorCent: 0, texto: '' };
+  const hist = cliente?.id ? historicoCliente(cliente.id, marcacoes, perdas, { jaCliente: cliente.jaCliente }) : null;
+  const sugerir = Boolean(hist?.faltosa);
+  return {
+    mostrar: true,
+    sugerir,
+    valorCent: valorDoSinal(r, precoCent),
+    texto: sugerir ? `${textoDaUltimaFalta(hist, agora)}.` : '',
+  };
+}
+
+/**
+ * Exemplo do que conta como em cima da hora, para a pergunta das horas na configuração.
+ * "Uma sessão de sexta às 10h00 desmarcada depois de quinta às 10h00 conta como em cima da hora."
+ * @param {number} horasAviso
+ * @param {{oQue?:{singular:string, genero:'m'|'f'}, inicio?:Date|string}} [opcoes] inicio por omissão
+ *   uma sexta às 10h00
+ */
+export function exemploDoEmCimaDaHora(horasAviso, { oQue = { singular: 'marcação', genero: 'f' }, inicio = null } = {}) {
+  const momento = inicio ? paraData(inicio) : dataDeLisboa('2026-12-18', '10:00');
+  const limite = somarHoras(momento, -Number(horasAviso));
+  const dia = (d) => DIAS_DA_SEMANA[diaDaSemana(diaLisboa(d))].replace('-feira', '');
+  const um = oQue.genero === 'f' ? 'Uma' : 'Um';
+  const desmarcado = oQue.genero === 'f' ? 'desmarcada' : 'desmarcado';
+  const quandoLimite = diaLisboa(limite) === diaLisboa(momento) ? `das ${formatarHora(limite)}` : `de ${dia(limite)} às ${formatarHora(limite)}`;
+  return `${um} ${oQue.singular} de ${dia(momento)} às ${formatarHora(momento)} ${desmarcado} depois ${quandoLimite} conta como em cima da hora.`;
+}
+
+/**
+ * A regra volta a pedir pré-pagamento a esta pessoa da próxima vez? Não com a regra Ninguém nem a
+ * quem é de confiança. Serve para as respostas a quem desmarca não prometerem um pré-pagamento que não vem.
  * @param {object} [regra]
  * @param {object|null} [cliente]
  */

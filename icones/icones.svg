@@ -4,7 +4,7 @@
   <symbol id="i-hoje" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.75v2M12 19.25v2M2.75 12h2M19.25 12h2M5.46 5.46l1.41 1.41M17.13 17.13l1.41 1.41M5.46 18.54l1.41-1.41M17.13 6.87l1.41-1.41"/></g></symbol>
   <!-- Amanhã, uma lua, porque se trata à noite -->
   <symbol id="i-amanha" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></g></symbol>
-  <!-- Adiantamentos (o ecrã Sinais de antes), uma moeda com o euro -->
+  <!-- Pré-pagamentos (o ecrã Sinais de antes), uma moeda com o euro -->
   <symbol id="i-sinais" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.25"/><path d="M15.6 8.9a4.1 4.1 0 1 0 0 6.2M7.6 10.75h5.4M7.6 13.25h5.4"/></g></symbol>
   <!-- Números, barras que descem até à linha -->
   <symbol id="i-numeros" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 20.5h17"/><rect x="5" y="4" width="3.5" height="13" rx="1.25"/><rect x="10.25" y="8.5" width="3.5" height="8.5" rx="1.25"/><rect x="15.5" y="12.5" width="3.5" height="4.5" rx="1.25"/></g></symbol>

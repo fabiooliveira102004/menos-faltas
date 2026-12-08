@@ -1,7 +1,7 @@
 // Autor: Fábio Daniel Araújo Oliveira
 // Ecrã Agenda. A faixa da semana (de segunda a domingo, com as setas para a semana anterior e a
 // seguinte ao lado do título), o dia escolhido com as marcações por hora e o estado de cada uma em
-// palavra (Lembrar quarta, Falta o adiantamento, Confirmou, Faltou), o tempo livre entre marcações e Nova
+// palavra (Lembrar quarta, Falta o MB WAY, Confirmou, Faltou), o tempo livre entre marcações e Nova
 // marcação nesse dia. A linha do dia fica presa em cima enquanto a lista rola. Na troca de dia só
 // o dia muda (as regras com html[data-direcao^="dia"] em estilos/quadro.css).
 // O dia também passa com o dedo. Um deslize para o lado leva o bloco do dia atrás do dedo e, ao
@@ -9,6 +9,8 @@
 // partir da velocidade do dedo, ou volta ao sítio. Um deslize logo a seguir a outro, com a troca
 // ainda a correr, acaba-a e apanha o dia novo. A linha cuja marcação mudou de estado desde a
 // última vez que a dona a viu acende de leve e a etiqueta chega com a mola rápida.
+// As palavras são as do negócio ("3 aulas", "Nova sessão", "Teve aula?"), o preço leva o nome
+// ("Corte habitual") e, com mais do que um sítio, cada linha diz onde é.
 
 import {
   hoje as diaDeHoje, diasDaSemana, somarDias, formatarDia, formatarHora, formatarEuros, DIAS_DA_SEMANA,
@@ -17,8 +19,12 @@ import {
 import { h, icone, botao } from '../dom.js';
 import { cabecalhoPrincipal } from './comum.js';
 import {
-  doDia, estadoNaAgenda, plural, fimDaMarcacao, formatarDuracao, semPartir, RESULTADOS_CANCELADOS,
+  doDia, estadoNaAgenda, fimDaMarcacao, formatarDuracao, semPartir, RESULTADOS_CANCELADOS,
 } from '../logica.js';
+import { quantos } from '../../nucleo/index.js';
+import {
+  negocioDe, estadoDoNegocio, servicoComPreco, sitioDaLinha, umOuUma,
+} from '../negocio.js';
 import { prefereMenosMovimento } from '../../../estilos/movimento.js';
 
 // Os dias na faixa, de segunda a domingo, em três letras (o CSS põe-nas em maiúsculas).
@@ -71,7 +77,8 @@ function faixaDaSemana(doc, dia, hoje) {
 
 function diaDaFaixa(doc, d, i, escolhido, hoje) {
   const n = doDia(doc.marcacoes, d).length;
-  const rotulo = `${maiuscula(formatarDia(d))}${d === hoje ? ', hoje' : ''}, ${n ? plural(n, 'marcação', 'marcações') : 'sem marcações'}`;
+  const p = negocioDe(doc).palavras.marcacao;
+  const rotulo = `${maiuscula(formatarDia(d))}${d === hoje ? ', hoje' : ''}, ${n ? quantos(n, p) : `sem ${p.plural}`}`;
   const classes = ['semana__dia'];
   if (d === escolhido) classes.push('semana__dia--escolhido');
   if (d === hoje) classes.push('semana__dia--hoje');
@@ -87,6 +94,8 @@ function diaDaFaixa(doc, d, i, escolhido, hoje) {
 /** O dia escolhido. A linha do dia (presa em cima), a cabeça das colunas e as marcações. */
 function blocoDoDia(ctx, dia, hoje, agora, { semEscada = false } = {}) {
   const lista = doDia(ctx.loja.doc.marcacoes, dia);
+  const negocio = negocioDe(ctx.loja.doc);
+  const p = negocio.palavras.marcacao;
   // "Hoje", "Amanhã" ou "Quarta, dia 9". O mês já está por cima da faixa.
   const tituloDia = dia === hoje ? 'Hoje' : dia === somarDias(hoje, 1) ? 'Amanhã'
     : `${maiuscula(DIAS_DA_SEMANA[diaDaSemana(dia)].replace('-feira', ''))}, dia ${Number(dia.slice(8))}`;
@@ -95,20 +104,23 @@ function blocoDoDia(ctx, dia, hoje, agora, { semEscada = false } = {}) {
       lista.length ? [
         // A vírgula só para o leitor de ecrã, que de outra maneira lia "Sexta, dia 11 3 marcações".
         h('span', { class: 'so-leitor' }, ', '),
-        h('span', { class: 'seccao-titulo__conta' }, semPartir(plural(lista.length, 'marcação', 'marcações'))),
+        h('span', { class: 'seccao-titulo__conta' }, semPartir(quantos(lista.length, p))),
       ] : null),
     // Num ecrã estreito só se vê "Nova" (o CSS esconde o resto, que o leitor de ecrã continua a ler).
-    botao(h('span', {}, 'Nova', h('span', { class: 'agenda-dia__nova-resto' }, ' marcação')), {
+    // "Nova aula", "Novo..." se alguma palavra de marcação for masculina.
+    botao(h('span', {}, negocio.textos.nova.split(' ')[0], h('span', { class: 'agenda-dia__nova-resto' }, ` ${p.singular}`)), {
       classe: 'botao--secundario botao--pequeno agenda-dia__nova', iconeNome: 'mais', onclick: () => ctx.abrirNova({ dia }),
     }));
 
   if (!lista.length) {
     return ligarGesto(ctx, dia, h('div', { class: 'agenda-dia' }, topo,
       h('p', { class: 'agenda-dia__vazio texto-secundario' },
-        dia < hoje ? 'Não houve marcações neste dia.' : 'Ainda não há marcações neste dia. Toque em Nova marcação para passar uma da agenda de papel ou da conversa.')));
+        dia < hoje
+          ? `Não houve ${p.plural} neste dia.`
+          : `Ainda não há ${p.plural} neste dia. Toque em ${negocio.textos.nova} para passar ${umOuUma(p)} da agenda de papel ou da conversa.`)));
   }
   const escada = !semEscada && !trocaDeDia();
-  return ligarGesto(ctx, dia, h('div', { class: 'agenda-dia' }, topo, cabecaDaAgenda(),
+  return ligarGesto(ctx, dia, h('div', { class: 'agenda-dia' }, topo, cabecaDaAgenda(negocio.palavras.servico),
     h('ol', { class: `agenda${escada ? ' lista-escada' : ''}`, role: 'list' }, linhasDoDia(ctx, lista, agora))));
 }
 
@@ -147,22 +159,30 @@ function trocaDeDia() {
   return typeof document !== 'undefined' && (document.documentElement.dataset.direcao ?? '').startsWith('dia');
 }
 
-/** A cabeça das colunas, como num quadro de horários. Só para os olhos, cada linha já diz tudo. */
-export function cabecaDaAgenda() {
+/**
+ * A cabeça das colunas, como num quadro de horários. Só para os olhos, cada linha já diz tudo.
+ * "Quem e disciplina" nas explicações.
+ */
+export function cabecaDaAgenda(servico = { singular: 'serviço' }) {
   return h('div', { class: 'agenda-cabeca', 'aria-hidden': 'true' },
-    h('span', {}, 'Hora'), h('span', {}, 'Quem e serviço'), h('span', {}, 'Estado'));
+    h('span', {}, 'Hora'), h('span', {}, `Quem e ${servico.singular}`), h('span', {}, 'Estado'));
 }
 
 /**
  * Uma linha da agenda, toda ela link para a ficha da marcação. Também no Hoje. Se a marcação
  * mudou de estado desde a última vez que a dona a viu, a linha leva agenda-linha--mudou.
+ * Por baixo do nome, o serviço com o nome do preço ("Corte habitual, 10,50 €") e, entre vários
+ * sítios, onde é ("Guimarães"). Com { comSitio: false } o sítio fica de fora, porque o título do
+ * grupo já o diz ("Agenda de hoje, Braga").
  */
-export function linhaDaAgenda(ctx, m, agora) {
+export function linhaDaAgenda(ctx, m, agora, { comSitio = true } = {}) {
   const { loja } = ctx;
   const cliente = loja.cliente(m.clienteId);
   const servico = loja.servico(m.servicoId);
-  const estado = estadoNaAgenda(m, loja.doc.regra, agora);
+  const estado = estadoDoNegocio(estadoNaAgenda(m, loja.doc.regra, agora), negocioDe(loja.doc));
   const preco = servico ? formatarEuros(m.precoCent ?? servico.precoCent) : '';
+  const nomeDoServico = servicoComPreco(servico, m);
+  const sitio = comSitio ? sitioDaLinha(m, loja.doc.espaco) : '';
   const nome = cliente?.nome ?? 'Dados apagados';
   const hora = formatarHora(m.inicio);
   const passou = fimDaMarcacao(m).getTime() <= agora.getTime();
@@ -173,12 +193,12 @@ export function linhaDaAgenda(ctx, m, agora) {
   return h('li', { class: classes.join(' '), dataset: { id: m.id } },
     h('a', {
       class: 'agenda-linha__abrir', href: `#ficha/${encodeURIComponent(m.id)}`,
-      'aria-label': [hora, nome, servico?.nome, preco, estado.texto].filter(Boolean).join(', '),
+      'aria-label': [hora, nome, nomeDoServico, preco, sitio, estado.texto].filter(Boolean).join(', '),
     },
     h('time', { class: 'agenda-linha__hora', datetime: m.inicio }, hora),
     h('span', { class: 'agenda-linha__quem' },
       h('span', { class: `agenda-linha__nome${RISCAM_O_NOME.includes(m.resultado) ? ' agenda-linha__nome--riscado' : ''}` }, nome),
-      h('span', { class: 'agenda-linha__servico' }, [servico?.nome, preco].filter(Boolean).join(', '))),
+      h('span', { class: 'agenda-linha__servico' }, [nomeDoServico, preco, sitio].filter(Boolean).join(', '))),
     h('span', { class: `estado estado--${estado.tom}` }, estado.texto)));
 }
 

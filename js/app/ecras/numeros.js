@@ -3,7 +3,8 @@
 // depois de fechada), as barras dos euros perdidos e das faltas, Todos os números numa tabela
 // que se abre, as faltas uma a uma em linhas como as da Agenda (com Corrigir) e, depois das
 // quatro semanas, Enviar resumo ao Fábio (só totais). No primeiro dia, sem nada para comparar,
-// fica só a frase e o dia em que a comparação fica pronta.
+// fica só a frase e o dia em que a comparação fica pronta. As linhas dos pré-pagamentos só
+// aparecem quando a regra os pede ou houve algum, e as frases usam a palavra do negócio (aulas).
 
 import {
   calcularNumeros, gerarResumo, linkWhatsApp, formatarEuros, formatarDiaCurto,
@@ -13,6 +14,7 @@ import { h, icone, botaoWhatsApp } from '../dom.js';
 import { cabecalhoPrincipal, seccao, vazio } from './comum.js';
 import { abrirCorrigirFalta } from '../nova.js';
 import { plural } from '../logica.js';
+import { negocioDe } from '../negocio.js';
 import { FABIO_WHATSAPP } from '../config.js';
 
 // Antes disto, a comparação com quatro semanas inteiras não quer dizer nada.
@@ -59,18 +61,32 @@ function metrica(nome, antes, depois, formatar, rotuloDepois) {
     barra(rotuloDepois, depois, true));
 }
 
+/**
+ * As linhas dos pré-pagamentos entram na tabela? Quando a regra os pede, ou quando houve algum
+ * recebido antes ou depois (pedido só desta vez, ou com a regra de antes). Numa barbearia que só
+ * manda lembretes, três linhas de zeros não dizem nada.
+ */
+export function comPrePagamentosNaTabela(n, regra) {
+  if (regra?.pedirA && regra.pedirA !== 'ninguem') return true;
+  return [n.antes, n.depois].some((p) => p.sinaisRecebidos > 0 || p.sinaisRecebidosCent > 0 || p.seguradoCent > 0);
+}
+
 // Os números todos, uma linha por medida, antes e depois lado a lado. As cabeças são curtas para
 // as colunas caberem a 360 px com a letra grande.
-function tabela(n, comparar) {
+function tabela(n, comparar, { prePagamentos = true } = {}) {
   const a = n.antes;
   const d = n.depois;
   const linhas = [
     ['Faltas', String(a.faltas), String(d.faltas), d.faltas < a.faltas],
     ['Desmarcações em cima da hora', String(a.desmarcacoesTarde), String(d.desmarcacoesTarde), d.desmarcacoesTarde < a.desmarcacoesTarde],
-    ['Adiantamentos recebidos', String(a.sinaisRecebidos), String(d.sinaisRecebidos), d.sinaisRecebidos > 0],
-    ['Valor dos adiantamentos', formatarEuros(a.sinaisRecebidosCent), formatarEuros(d.sinaisRecebidosCent), d.sinaisRecebidosCent > 0],
-    ['Adiantamentos que ficaram consigo', formatarEuros(a.seguradoCent), formatarEuros(d.seguradoCent), d.seguradoCent > 0],
   ];
+  if (prePagamentos) {
+    linhas.push(
+      ['Pré-pagamentos recebidos', String(a.sinaisRecebidos), String(d.sinaisRecebidos), d.sinaisRecebidos > 0],
+      ['Valor dos pré-pagamentos', formatarEuros(a.sinaisRecebidosCent), formatarEuros(d.sinaisRecebidosCent), d.sinaisRecebidosCent > 0],
+      ['Pré-pagamentos que ficaram consigo', formatarEuros(a.seguradoCent), formatarEuros(d.seguradoCent), d.seguradoCent > 0],
+    );
+  }
   if (a.taxa !== null && d.taxa !== null) {
     linhas.push(['Quantas vezes faltam', frequenciaCurta(a.taxa), frequenciaCurta(d.taxa), d.taxa < a.taxa]);
   }
@@ -192,11 +208,12 @@ export function ecraNumeros(ctx) {
     metrica('Faltas e desmarcações em cima da hora', n.antes.ocorrencias, n.depois.ocorrencias, String, rotuloDepois)));
 
   // Os outros números ficam fechados, abrem-se quando a dona quiser.
+  const marcacoes = negocioDe(doc).palavras.marcacao.plural;
   const nota = n.antes.taxa === null || n.depois.taxa === null
-    ? h('p', { class: 'texto-legenda' }, 'Quantas vezes faltam aparece quando houver pelo menos 10 marcações antes e depois da regra.')
+    ? h('p', { class: 'texto-legenda' }, `Quantas vezes faltam aparece quando houver pelo menos 10 ${marcacoes} antes e depois da regra.`)
     : null;
   const listas = h('div', { class: 'numeros-ecra__dobraveis' },
-    dobravel('Todos os números', null, null, [tabela(n, !cedo), nota]));
+    dobravel('Todos os números', null, null, [tabela(n, !cedo, { prePagamentos: comPrePagamentosNaTabela(n, doc.regra) }), nota]));
 
   // As faltas uma a uma, das mais recentes para as mais antigas.
   const perdas = [...doc.perdas]

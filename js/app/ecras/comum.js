@@ -3,6 +3,7 @@
 // dos subecrãs (com Voltar), título de secção e estado vazio com frase e botão.
 
 import { h, icone } from '../dom.js';
+import { negocioDe } from '../negocio.js';
 
 /**
  * Cabeçalho dos separadores, com o nome do espaço e o botão do menu. sub vai por baixo do
@@ -17,8 +18,9 @@ export function cabecalhoPrincipal(ctx, titulo, sub = null, { nova = false } = {
         h('img', { class: 'simbolo', src: '../icones/simbolo.svg', alt: '', width: 28, height: 28, style: '--tamanho-simbolo: 28px' }),
         h('span', { class: 'marca__nome' }, nome)),
       h('div', { class: 'cabecalho__acoes' },
+        // "Nova aula", "Nova sessão", na palavra do negócio.
         nova ? h('button', {
-          class: 'botao-icone cabecalho__nova', type: 'button', 'aria-label': 'Nova marcação', onclick: () => ctx.abrirNova({}),
+          class: 'botao-icone cabecalho__nova', type: 'button', 'aria-label': negocioDe(ctx.loja.doc).textos.nova, onclick: () => ctx.abrirNova({}),
         }, icone('mais')) : null,
         h('button', {
           class: 'botao-icone', type: 'button', 'aria-label': 'Mais opções', popovertarget: 'menu', 'aria-controls': 'menu',

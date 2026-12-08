@@ -1671,7 +1671,7 @@ select.campo__entrada {
   font-weight: var(--peso-normal);
   line-height: 1.3;
   text-align: left;
-  /* Adiantamentos e Desmarcações não cabem na coluna estreita com a letra grande. Partem com
+  /* Pré-pagamentos e Desmarcações não cabem na coluna estreita com a letra grande. Partem com
      hífen e no sítio certo (o html tem lang pt-PT). Pelo menos quatro letras de cada lado, para
      não partir palavras curtas como fica-ram, que cabem inteiras na linha de baixo. */
   -webkit-hyphens: auto;

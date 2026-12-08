@@ -30,7 +30,7 @@ const opcoes = (regra = {}) => ({
 });
 
 /**
- * O momento em que acaba o prazo para desmarcar sem perder o adiantamento (o início menos as horas de aviso).
+ * O momento em que acaba o prazo para desmarcar sem perder o pré-pagamento (o início menos as horas de aviso).
  * @param {{inicio:string}} marcacao
  * @param {object} regra
  * @returns {Date}

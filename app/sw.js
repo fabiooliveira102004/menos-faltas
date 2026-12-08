@@ -4,7 +4,7 @@
 // Os ficheiros saem da cache e atualizam-se por trás. Para obrigar a uma cache nova
 // (por exemplo depois de tirar ficheiros), mude VERSAO, e as caches antigas apagam-se sozinhas.
 
-const VERSAO = 'menos-faltas-app-v10';
+const VERSAO = 'menos-faltas-app-v12';
 const PREFIXO = 'menos-faltas-app-';
 
 // Tudo o que a app precisa para abrir sem rede. Caminhos relativos a esta pasta.
@@ -34,13 +34,17 @@ const FICHEIROS = [
   '../js/nucleo/regra.js',
   '../js/nucleo/lembretes.js',
   '../js/nucleo/tipos.js',
+  '../js/nucleo/sitios.js',
+  '../js/nucleo/precos.js',
   '../js/nucleo/mensagens.js',
   '../js/nucleo/resumo.js',
   '../js/nucleo/armazenamento.js',
+  '../js/nucleo/series.js',
   '../js/nucleo/demo.js',
   '../js/app/config.js',
   '../js/app/logica.js',
   '../js/app/loja.js',
+  '../js/app/negocio.js',
   '../js/app/dom.js',
   '../js/app/folhas.js',
   '../js/app/acoes.js',

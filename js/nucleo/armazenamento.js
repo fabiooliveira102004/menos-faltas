@@ -2,14 +2,20 @@
 // Os dados da dona, um documento JSON com versão. Ler, gravar, migrar, verificar,
 // exportar e importar a cópia de segurança. Não toca no localStorage diretamente:
 // recebe o "storage" por parâmetro (localStorage no browser, um objeto falso nos testes).
+// Desde a versão 3 o espaço tem as áreas do negócio (espaco.areas), os sítios onde a dona atende
+// (espaco.sitios) e se vai a casa das pessoas (espaco.domicilio), cada serviço tem uma lista de
+// preços com nome (servico.precos), a ficha tem "já era cliente" e o contacto da mãe ou do pai, e a
+// marcação guarda o sítio, o nome do preço, a série de aulas e se o pré-pagamento foi só desta vez.
 
 import { isoLisboa, diaLisboa, dataValida, diasEntre } from './datas.js';
 import { REGRA_PADRAO, SINAL_TIPOS, PEDIR_A, NIVEIS } from './regra.js';
 import { TIPOS_DE_PERDA } from './contas.js';
-import { CHAVES_MODELOS, ARTIGOS } from './mensagens.js';
+import { TODAS_AS_CHAVES, ARTIGOS } from './mensagens.js';
 import { novoId } from './ids.js';
 import { LEMBRAR_DIAS_ANTES_MAXIMO } from './lembretes.js';
-import { TIPOS } from './tipos.js';
+import { TIPOS, areasValidas } from './tipos.js';
+import { SITIO_CASA, completarEspaco } from './sitios.js';
+import { normalizarServico, precosDoServico, PRECOS_MAXIMOS } from './precos.js';
 
 /** Chave dos dados reais da dona. */
 export const CHAVE = 'menos-faltas.v1';
@@ -18,7 +24,7 @@ export const CHAVE_DEMO = 'menos-faltas.demo';
 /** Marca que identifica um ficheiro desta app. */
 export const APP = 'menos-faltas';
 /** Versão atual do esquema. */
-export const VERSAO_ESQUEMA = 2;
+export const VERSAO_ESQUEMA = 3;
 /** Ao fim destes dias sem cópia a app lembra a dona. */
 export const DIAS_ENTRE_COPIAS = 7;
 /** Tamanho máximo de um ficheiro de cópia, em caracteres. */
@@ -28,6 +34,8 @@ export const ESTADOS_SINAL = ['nao_pedido', 'pedido', 'recebido', 'dispensado', 
 export const RESULTADOS = ['veio', 'faltou', 'desmarcou_tarde', 'desmarcou_a_tempo', 'libertada'];
 export const ORIGENS_PERDA = ['marcacao', 'rapida', 'historico'];
 export const ASSINATURAS = ['obrigada', 'obrigado'];
+/** Quem recebe as mensagens por quem tem a marcação (cliente.contacto.relacao). */
+export const RELACOES_DO_CONTACTO = ['mae', 'pai'];
 
 /** Erro com uma mensagem em português, pronta a mostrar à dona. */
 export class ErroDados extends Error {
@@ -50,7 +58,9 @@ const copiaProfunda = (v) => JSON.parse(JSON.stringify(v));
  */
 export function documentoVazio(agora = new Date()) {
   return {
-    espaco: { nome: '', cidade: '', whatsapp: '', mbway: '', assinatura: 'obrigada', whatsappDoFabio: '' },
+    espaco: {
+      nome: '', cidade: '', whatsapp: '', mbway: '', assinatura: 'obrigada', whatsappDoFabio: '', areas: [], sitios: [], domicilio: false,
+    },
     regra: { ...REGRA_PADRAO },
     servicos: [],
     clientes: [],
@@ -63,32 +73,76 @@ export function documentoVazio(agora = new Date()) {
 
 // Construtores, para que a app, a demonstração e os testes criem sempre a mesma forma.
 
-/** Serviço novo. */
-export function criarServico({ nome, precoCent, duracaoMin, ativo = true, gerarId = novoId }) {
-  return { id: gerarId(), nome: String(nome).trim(), precoCent: Math.round(precoCent), duracaoMin: Math.round(duracaoMin), ativo };
+/**
+ * Serviço novo. Sem precos fica com um preço só, o Normal. Com precos, o primeiro é o principal e
+ * passa a ser também o precoCent. area diz de que tipo de negócio veio a sugestão (opcional).
+ */
+export function criarServico({ nome, precoCent, duracaoMin, precos = null, area = null, ativo = true, gerarId = novoId }) {
+  const s = normalizarServico({
+    id: gerarId(), nome: String(nome).trim(), precoCent: Math.round(precoCent), duracaoMin: Math.round(duracaoMin), ativo, precos,
+  });
+  if (area && TIPOS.includes(area)) s.area = area;
+  return s;
 }
 
-/** Cliente nova. O telefone guarda-se só com dígitos e com 351 (ou vazio). */
-export function criarCliente({ nome, telefone = '', deConfianca = false, agora = new Date(), gerarId = novoId }) {
-  return { id: gerarId(), nome: String(nome).trim(), telefone: String(telefone ?? '').replace(/\D/g, ''), deConfianca, criadaEm: isoLisboa(agora) };
+/**
+ * Contacto de quem recebe as mensagens por outra pessoa (a mãe ou o pai de um aluno).
+ * @param {{nome:string, telefone?:string, relacao?:'mae'|'pai'}} p
+ */
+export function criarContacto({ nome, telefone = '', relacao = 'mae' }) {
+  return { nome: String(nome ?? '').trim(), telefone: String(telefone ?? '').replace(/\D/g, ''), relacao: RELACOES_DO_CONTACTO.includes(relacao) ? relacao : 'mae' };
+}
+
+/**
+ * Cliente nova. O telefone guarda-se só com dígitos e com 351 (ou vazio).
+ * jaCliente diz que já vinha antes da app (não conta como primeira vez). contacto é a mãe ou o pai
+ * que recebe as mensagens (null, as mensagens vão para a própria pessoa). artigo ("o" ou "a") acerta
+ * "do Tomás" e "da Sofia" quando a app adivinha mal. morada serve às marcações em casa da pessoa.
+ */
+export function criarCliente({
+  nome, telefone = '', deConfianca = false, jaCliente = false, contacto = null, artigo = null, morada = '', agora = new Date(), gerarId = novoId,
+}) {
+  return {
+    id: gerarId(),
+    nome: String(nome).trim(),
+    telefone: String(telefone ?? '').replace(/\D/g, ''),
+    deConfianca,
+    jaCliente: Boolean(jaCliente),
+    contacto: contacto ? criarContacto(contacto) : null,
+    artigo: artigo === 'o' || artigo === 'a' ? artigo : null,
+    morada: String(morada ?? '').trim(),
+    criadaEm: isoLisboa(agora),
+  };
 }
 
 /**
  * Marcação nova. O preço e a duração copiam-se do serviço nesse momento.
  * @param {object} p
  * @param {string} p.clienteId
- * @param {{id:string, precoCent:number, duracaoMin:number}} p.servico
+ * @param {{id:string, precoCent:number, duracaoMin:number, precos?:object[]}} p.servico
  * @param {Date|string} p.inicio
  * @param {object} [p.sinal] de sinalInicial (regra.js), por omissão não pedido
+ * @param {{nome:string|null, precoCent:number}} [p.preco] o preço escolhido, por omissão o principal.
+ *   nome null quer dizer outro valor, escrito pela dona
+ * @param {string|null} [p.sitioId] o sítio, ou SITIO_CASA em casa da pessoa
+ * @param {string|null} [p.serieId] as aulas que se repetem (series.js)
+ * @param {boolean} [p.destaVez] o pré-pagamento foi pedido só desta vez, por cima da regra
  */
-export function criarMarcacao({ clienteId, servico, inicio, sinal, agora = new Date(), gerarId = novoId }) {
+export function criarMarcacao({
+  clienteId, servico, inicio, sinal, preco = undefined, sitioId = null, serieId = null, destaVez = false, agora = new Date(), gerarId = novoId,
+}) {
+  const escolhido = preco ?? precosDoServico(servico)[0];
   return {
     id: gerarId(),
     clienteId,
     servicoId: servico.id,
     inicio: isoLisboa(inicio),
     duracaoMin: servico.duracaoMin,
-    precoCent: servico.precoCent,
+    precoCent: Math.round(escolhido.precoCent),
+    precoNome: escolhido.nome ? String(escolhido.nome).trim() : null,
+    sitioId: sitioId ?? null,
+    serieId: serieId ?? null,
+    destaVez: Boolean(destaVez),
     sinal: sinal ?? { estado: 'nao_pedido', valorCent: 0, pedidoEm: null, recebidoEm: null, ref: null },
     lembrete: { enviadoEm: null, confirmadoEm: null, segundoEm: null },
     resultado: null,
@@ -125,6 +179,39 @@ const MIGRACOES = {
     regra: { lembrarDiasAntes: 1, segundoLembrete: true, ...doc.regra },
     marcacoes: (doc.marcacoes || []).map((m) => ({ ...m, lembrete: { segundoEm: null, ...(m.lembrete || {}) } })),
   }),
+  // Versão 2 para 3. O tipo de negócio sai da regra e passa a ser a primeira área do espaço. O espaço
+  // ganha o primeiro sítio (com o nome da cidade, sem morada) e as marcações ficam todas nele. Cada
+  // serviço passa a ter a lista de preços, com o preço de antes como Normal. Na versão 2 a marcação
+  // levava sempre o preço do serviço nesse dia (não havia outro valor), por isso todas as marcações de
+  // um serviço que ainda existe ficam com o nome Normal, mesmo as de antes de a dona subir o preço. A
+  // Nova marcação propõe então o Normal de hoje, e o precoCent, que os Números contam, fica igual.
+  // As de um serviço que já não existe ficam sem nome. Nada se perde.
+  2: (doc) => {
+    const regra = { ...doc.regra };
+    const areas = areasValidas([...(Array.isArray(doc.espaco?.areas) ? doc.espaco.areas : []), regra.tipo]);
+    delete regra.tipo;
+    const espaco = completarEspaco({ ...doc.espaco, areas });
+    const primeiro = espaco.sitios[0]?.id ?? null;
+    const servicos = (doc.servicos || []).map((s) => normalizarServico(s));
+    const porId = new Map(servicos.map((s) => [s.id, s]));
+    return {
+      ...doc,
+      espaco,
+      regra,
+      servicos,
+      clientes: (doc.clientes || []).map((c) => ({ jaCliente: false, contacto: null, artigo: null, morada: '', ...c })),
+      marcacoes: (doc.marcacoes || []).map((m) => {
+        const s = porId.get(m.servicoId);
+        return {
+          precoNome: s ? precosDoServico(s)[0].nome : null,
+          sitioId: primeiro,
+          serieId: null,
+          destaVez: false,
+          ...m,
+        };
+      }),
+    };
+  },
 };
 
 /**
@@ -188,22 +275,48 @@ export function verificar(doc) {
     if (!ASSINATURAS.includes(espaco.assinatura)) falha('Espaço, assinatura inválida.');
     // Artigo do nome (o, a, os, as, ou "" sem artigo). Opcional, sem ele a app adivinha.
     if (!(espaco.artigo === undefined || espaco.artigo === null || ARTIGOS.includes(espaco.artigo))) falha('Espaço, artigo inválido.');
+    // As áreas do negócio, sem repetir e só das conhecidas.
+    if (espaco.areas !== undefined) {
+      if (!Array.isArray(espaco.areas) || espaco.areas.some((a) => !TIPOS.includes(a)) || new Set(espaco.areas).size !== espaco.areas.length) falha('Espaço, áreas do negócio inválidas.');
+    }
+    if (espaco.domicilio !== undefined && typeof espaco.domicilio !== 'boolean') falha('Espaço, idas a casa inválidas.');
+  }
+
+  // Os sítios onde a dona atende. Opcionais nos dados antigos (sem eles, a marcação fica no espaço).
+  const idsSitios = new Set();
+  if (ehObjeto(espaco) && espaco.sitios !== undefined) {
+    if (!Array.isArray(espaco.sitios)) falha('Espaço, a lista de sítios não é uma lista.');
+    else {
+      espaco.sitios.forEach((st, i) => {
+        const n = `Sítio ${i + 1}`;
+        if (!ehObjeto(st)) return falha(`${n} inválido.`);
+        if (!ehTextoCheio(st.id) || st.id === SITIO_CASA) falha(`${n}, sem identificador.`);
+        else if (idsSitios.has(st.id)) falha(`${n}, identificador repetido.`);
+        else idsSitios.add(st.id);
+        if (!ehTextoCheio(st.nome)) falha(`${n}, sem nome.`);
+        if (!ehTexto(st.morada ?? '')) falha(`${n}, morada inválida.`);
+        if (st.ativo !== undefined && typeof st.ativo !== 'boolean') falha(`${n}, ativo inválido.`);
+        if (!(st.artigo === undefined || st.artigo === null || ARTIGOS.includes(st.artigo))) falha(`${n}, artigo inválido.`);
+        return undefined;
+      });
+    }
   }
 
   if (!ehObjeto(regra)) falha('Falta a regra.');
   else {
-    if (!SINAL_TIPOS.includes(regra.sinalTipo)) falha('Regra, tipo de adiantamento inválido.');
-    if (!ehInteiro(regra.sinalValor, 0)) falha('Regra, valor do adiantamento inválido.');
+    if (!SINAL_TIPOS.includes(regra.sinalTipo)) falha('Regra, tipo de pré-pagamento inválido.');
+    if (!ehInteiro(regra.sinalValor, 0)) falha('Regra, valor do pré-pagamento inválido.');
     if (regra.sinalTipo === 'percentagem' && regra.sinalValor > 100) falha('Regra, percentagem acima de 100.');
     if (!PEDIR_A.includes(regra.pedirA)) falha('Regra, a quem se pede inválido.');
     if (!ehInteiro(regra.horasAviso, 0)) falha('Regra, horas de aviso inválidas.');
-    if (!ehInteiro(regra.prazoSinalHoras, 1)) falha('Regra, prazo do adiantamento inválido.');
+    if (!ehInteiro(regra.prazoSinalHoras, 1)) falha('Regra, prazo do pré-pagamento inválido.');
     if (!(regra.inicio === null || ehDia(regra.inicio))) falha('Regra, dia de início inválido.');
     if (!ehInteiro(regra.marcacoesAntes, 0)) falha('Regra, marcações antes inválidas.');
     if (!NIVEIS.includes(regra.nivel)) falha('Regra, nível de uso inválido.');
     if (!ehInteiro(regra.lembrarDiasAntes, 1) || regra.lembrarDiasAntes > LEMBRAR_DIAS_ANTES_MAXIMO) falha('Regra, dias do lembrete inválidos.');
     if (typeof regra.segundoLembrete !== 'boolean') falha('Regra, segundo lembrete inválido.');
-    if (!(regra.tipo === undefined || regra.tipo === null || TIPOS.includes(regra.tipo))) falha('Regra, tipo de negócio inválido.');
+    // O tipo de negócio passou para espaco.areas na versão 3.
+    if (regra.tipo !== undefined) falha('Regra, o tipo de negócio já não fica na regra.');
   }
 
   const idsUnicos = (lista, nome) => {
@@ -226,6 +339,16 @@ export function verificar(doc) {
       if (!ehInteiro(s.precoCent, 0)) falha(`Serviço ${i + 1}, preço inválido.`);
       if (!ehInteiro(s.duracaoMin, 1)) falha(`Serviço ${i + 1}, duração inválida.`);
       if (typeof s.ativo !== 'boolean') falha(`Serviço ${i + 1}, ativo inválido.`);
+      // Os preços com nome. O primeiro é o principal e tem de ser igual a precoCent.
+      if (s.precos !== undefined) {
+        const p = s.precos;
+        const nomes = Array.isArray(p) ? p.map((x) => String(x?.nome ?? '').trim().toLowerCase()) : [];
+        if (!Array.isArray(p) || !p.length || p.length > PRECOS_MAXIMOS
+          || p.some((x) => !ehObjeto(x) || !ehTextoCheio(x.nome) || !ehInteiro(x.precoCent, 0))
+          || new Set(nomes).size !== nomes.length) falha(`Serviço ${i + 1}, preços inválidos.`);
+        else if (p[0].precoCent !== s.precoCent) falha(`Serviço ${i + 1}, o primeiro preço não é o preço do serviço.`);
+      }
+      if (!(s.area === undefined || s.area === null || TIPOS.includes(s.area))) falha(`Serviço ${i + 1}, área inválida.`);
       return undefined;
     });
   }
@@ -240,6 +363,11 @@ export function verificar(doc) {
       if (!ehDigitosOuVazio(c.telefone)) falha(`Cliente ${i + 1}, telemóvel inválido.`);
       if (typeof c.deConfianca !== 'boolean') falha(`Cliente ${i + 1}, de confiança inválido.`);
       if (!ehMomento(c.criadaEm)) falha(`Cliente ${i + 1}, data inválida.`);
+      if (c.jaCliente !== undefined && typeof c.jaCliente !== 'boolean') falha(`Cliente ${i + 1}, já era cliente inválido.`);
+      if (!(c.contacto === undefined || c.contacto === null || (ehObjeto(c.contacto) && ehTextoCheio(c.contacto.nome)
+        && ehDigitosOuVazio(c.contacto.telefone ?? '') && RELACOES_DO_CONTACTO.includes(c.contacto.relacao)))) falha(`Cliente ${i + 1}, contacto inválido.`);
+      if (!(c.artigo === undefined || c.artigo === null || c.artigo === 'o' || c.artigo === 'a')) falha(`Cliente ${i + 1}, artigo inválido.`);
+      if (!(c.morada === undefined || ehTexto(c.morada))) falha(`Cliente ${i + 1}, morada inválida.`);
       return undefined;
     });
   }
@@ -261,13 +389,18 @@ export function verificar(doc) {
       const s = m.sinal;
       if (!ehObjeto(s) || !ESTADOS_SINAL.includes(s.estado) || !ehInteiro(s.valorCent, 0)
         || !ehMomentoOuNulo(s.pedidoEm ?? null) || !ehMomentoOuNulo(s.recebidoEm ?? null)
-        || !(s.ref === null || s.ref === undefined || ehTexto(s.ref))) falha(`${n}, adiantamento inválido.`);
+        || !(s.ref === null || s.ref === undefined || ehTexto(s.ref))) falha(`${n}, pré-pagamento inválido.`);
       const l = m.lembrete;
       if (!ehObjeto(l) || !ehMomentoOuNulo(l.enviadoEm ?? null) || !ehMomentoOuNulo(l.confirmadoEm ?? null)
         || !ehMomentoOuNulo(l.segundoEm ?? null)) falha(`${n}, lembrete inválido.`);
       if (!(m.resultado === null || RESULTADOS.includes(m.resultado))) falha(`${n}, resultado inválido.`);
       if (!ehMomentoOuNulo(m.fechadaEm ?? null)) falha(`${n}, data de fecho inválida.`);
       if (!ehMomento(m.criadaEm)) falha(`${n}, data de criação inválida.`);
+      if (!(m.precoNome === undefined || m.precoNome === null || ehTextoCheio(m.precoNome))) falha(`${n}, nome do preço inválido.`);
+      // O sítio tem de existir (ou ser em casa da pessoa). Um sítio desligado continua a valer.
+      if (!(m.sitioId === undefined || m.sitioId === null || m.sitioId === SITIO_CASA || idsSitios.has(m.sitioId))) falha(`${n}, sítio inexistente.`);
+      if (!(m.serieId === undefined || m.serieId === null || ehTextoCheio(m.serieId))) falha(`${n}, série inválida.`);
+      if (m.destaVez !== undefined && typeof m.destaVez !== 'boolean') falha(`${n}, pré-pagamento desta vez inválido.`);
       return undefined;
     });
   }
@@ -281,7 +414,7 @@ export function verificar(doc) {
       if (!ehMomento(p.data)) falha(`${n}, data inválida.`);
       if (!TIPOS_DE_PERDA.includes(p.tipo)) falha(`${n}, tipo inválido.`);
       if (!ehInteiro(p.valorCent, 0)) falha(`${n}, valor inválido.`);
-      if (!ehInteiro(p.sinalRetidoCent, 0)) falha(`${n}, valor do adiantamento inválido.`);
+      if (!ehInteiro(p.sinalRetidoCent, 0)) falha(`${n}, valor do pré-pagamento inválido.`);
       if (!ORIGENS_PERDA.includes(p.origem)) falha(`${n}, origem inválida.`);
       for (const k of ['servicoId', 'clienteId', 'marcacaoId']) {
         if (!(p[k] === null || p[k] === undefined || ehTexto(p[k]))) falha(`${n}, ${k} inválido.`);
@@ -293,7 +426,7 @@ export function verificar(doc) {
   if (!ehObjeto(textos)) falha('Os textos não são um objeto.');
   else {
     for (const [k, v] of Object.entries(textos)) {
-      if (!CHAVES_MODELOS.includes(k)) falha(`Texto desconhecido, ${k}.`);
+      if (!TODAS_AS_CHAVES.includes(k)) falha(`Texto desconhecido, ${k}.`);
       else if (!ehTexto(v)) falha(`Texto ${k} inválido.`);
     }
   }
